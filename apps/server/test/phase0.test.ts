@@ -1,7 +1,8 @@
 // MOCK: Meta is replaced by a stand-in. These tests prove our page logic only, not live Instagram.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import Fastify from 'fastify';
-import { phase0Routes } from '../src/phase0.ts';
+import { phase0Routes, dbTokenStore, seal, unseal, type SavedToken } from '../src/phase0.ts';
+import { openDb } from '../src/db.ts';
 
 const KEY = 'k'.repeat(30), SECRET = 'mock-app-secret-value', TOKEN = 'mock-access-token-value';
 const env = { PHASE0_KEY: KEY, META_APP_ID: '1', META_APP_SECRET: SECRET, META_LOGIN_CONFIG_ID: '2', META_REDIRECT_URI: 'https://example.test/callback', META_GRAPH_VERSION: 'v1.0' };
@@ -22,7 +23,7 @@ const mockFetch = (async (url: URL, init: any) => {
   return { ok: !('error' in body), status: 'error' in body ? 400 : 200, json: async () => body } as Response;
 }) as unknown as typeof fetch;
 
-async function build(e: Record<string, string | undefined>) { const app = Fastify(); const on = await phase0Routes(app, e, mockFetch, async () => {}); return { app, on }; }
+async function build(e: Record<string, string | undefined>, store?: any) { const app = Fastify(); const on = await phase0Routes(app, e, mockFetch, async () => {}, store); return { app, on }; }
 const form = (key: string) => ({ method: 'POST' as const, url: '/phase0/start', headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: 'key=' + encodeURIComponent(key) });
 const stateOf = (html: string) => new URL(html.match(/href="([^"]+)"/)![1].replaceAll('&amp;', '&')).searchParams.get('state')!;
 
@@ -98,4 +99,43 @@ test('feed photo, carousel and Reel each send the right request, once, with a te
 test('no kind chosen: refused, nothing sent', async () => {
   posts.length = 0; publishes = 0; const { app } = await build(env); const sid = sidOf(await connected(app));
   assert.equal((await app.inject(story({ sid, kind: 'delete', key: KEY, confirm: 'POST' }))).statusCode, 400); assert.equal(posts.length + publishes, 0); await app.close();
+});
+
+const memStore = () => { let row: SavedToken | null = null; return { get: () => row, save: async (r: any) => { row = { ...r, saved_at: new Date(Date.now() - 3 * 86400_000) }; }, load: async () => row }; };
+const saveForm = (f: Record<string, string>) => ({ method: 'POST' as const, url: '/phase0/save', headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: new URLSearchParams(f).toString() });
+const check = (key: string) => ({ method: 'POST' as const, url: '/phase0/check', headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: 'key=' + encodeURIComponent(key) });
+test('encryption: round trip works, the wrong key and a changed value fail, the token is not in the stored text', () => {
+  const blob = seal(TOKEN, KEY); assert.ok(!blob.includes(TOKEN)); assert.equal(unseal(blob, KEY), TOKEN);
+  assert.throws(() => unseal(blob, 'x'.repeat(30))); assert.throws(() => unseal(blob.slice(0, -2) + 'AA', KEY));
+});
+test('saving the token needs key, the word SAVE and a live button; stores it encrypted; never shows it', async () => {
+  const st = memStore(); const { app } = await build(env, st); const html = await connected(app); const sid = sidOf(html);
+  assert.match(html, /Save the token/);
+  assert.equal((await app.inject(saveForm({ sid, key: 'wrong', confirm: 'SAVE' }))).statusCode, 403);
+  assert.equal((await app.inject(saveForm({ sid, key: KEY, confirm: 'save' }))).statusCode, 400); assert.equal(st.get(), null);
+  const ok = await app.inject(saveForm({ sid, key: KEY, confirm: 'SAVE' })); assert.equal(ok.statusCode, 200); assert.match(ok.body, /Token saved/);
+  const saved = st.get(); assert.ok(saved && !saved.ciphertext.includes(TOKEN) && unseal(saved.ciphertext, KEY) === TOKEN);
+  for (const secret of [TOKEN, SECRET, KEY]) assert.ok(!ok.body.includes(secret) && !html.includes(secret));
+  await app.close();
+});
+test('saved-token check: needs the key, reads only, shows age, never shows the token; reports a dead token plainly', async () => {
+  const st = memStore(); const { app } = await build(env, st); calls.length = 0;
+  assert.match((await app.inject(check(KEY))).body, /Nothing saved/);
+  await app.inject(saveForm({ sid: sidOf(await connected(app)), key: KEY, confirm: 'SAVE' })); assert.equal((await app.inject(check('wrong'))).statusCode, 403);
+  calls.length = 0; const ok = await app.inject(check(KEY));
+  assert.match(ok.body, /Token still works/); assert.match(ok.body, /3 days/); assert.match(ok.body, /@test\.account/);
+  for (const secret of [TOKEN, SECRET, KEY]) assert.ok(!ok.body.includes(secret));
+  assert.ok(calls.every(c => c.method === 'GET'), 'the check only reads');
+  st.get()!.ciphertext = seal('another-token', 'z'.repeat(30));   // a token we cannot open stands in for any failure
+  assert.match((await app.inject(check(KEY))).body, /no longer works/); await app.close();
+});
+test('without a store the save and check pages do not exist', async () => {
+  const { app } = await build(env); assert.equal((await app.inject('/phase0/check')).statusCode, 404); assert.doesNotMatch(await connected(app), /Save the token/); await app.close();
+});
+test('real database (PGlite): token store saves, replaces and reads back one row', async () => {
+  const db = await openDb({ mode: 'local', production: false, port: 0, dataDir: '', appUrl: 'http://app', localSecret: 't' } as any); const s = dbTokenStore(db);
+  assert.equal(await s.load(), null);
+  await s.save({ ciphertext: 'a', account_id: '1', username: 'u1', expires_in: 100 }); await s.save({ ciphertext: 'b', account_id: '2', username: 'u2', expires_in: null });
+  const r = await s.load(); assert.equal(r?.ciphertext, 'b'); assert.equal(r?.username, 'u2'); assert.equal(r?.expires_in, null);
+  assert.equal((await db.asService(q => q('select count(*)::int n from phase0_token')))[0].n, 1); await db.close();
 });

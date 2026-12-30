@@ -118,6 +118,13 @@ update platform_settings set paid_ai_paused=true;
 select t.ok(t.res('k9')='paused','Global AI off-switch works');
 update platform_settings set paid_ai_paused=false;
 select t.ok((select bool_and(rowsecurity) from pg_tables where schemaname in ('public','private')),'Every table has row level security on');
+insert into phase0_token(id,account_id,username,ciphertext) values (1,'1','x','y');
+set role authenticated; set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
+select t.throws($$select * from phase0_token$$,'Signed-in users cannot read the Phase 0 token');
+select t.throws($$update phase0_token set username='z'$$,'Signed-in users cannot change the Phase 0 token');
+reset role; set role anon;
+select t.throws($$select * from phase0_token$$,'Anonymous visitors cannot read the Phase 0 token');
+reset role; delete from phase0_token;
 -- set-up for the parallel test in run.sh
 delete from spend_budgets; delete from usage_ledger; update usage_allowances set used=0,reserved=0,limit_qty=5;
 \echo
