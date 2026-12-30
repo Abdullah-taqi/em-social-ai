@@ -35,7 +35,9 @@
 
 ## Phase 0, still open
 
-The live Instagram tests in `TESTING.md` have not been run. **Phase 2 cannot start without them.** The Meta app and login configuration now exist. Still needed: the spare professional Instagram account added as an Instagram Tester, and the tests run. Business Verification, Tech Provider verification and App Review are also needed before outside businesses can connect.
+The live Instagram tests in `TESTING.md` have not been run. **Phase 2 cannot start without them.** The Meta app and login configuration exist. On 30 Dec 2026 the owner added **@puritanical.in** as an Instagram Tester and accepted the invitation (shown accepted in Meta). It is the real Puritanical Healthcare account, so the owner agreed: **read-only checks only; nothing is posted without a separate go-ahead.**
+
+A read-only connection check page (`/phase0`, `apps/server/src/phase0.ts`) was added for this. It is off unless `PHASE0_KEY` and the `META_*` settings are set in Render; the owner enters the App Secret and key there. Only mock tests exist for it so far. Delete it when Phase 0 passes. Not yet run live: connect, posting tests, 24-hour and 7-day token checks. Business Verification, Tech Provider verification and App Review are also needed before outside businesses can connect.
 
 ## Assumptions in use
 

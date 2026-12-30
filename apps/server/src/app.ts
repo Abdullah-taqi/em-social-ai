@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import helmet from '@fastify/helmet'; import rateLimit from '@fastify/rate-limit'; import fastifyStatic from '@fastify/static';
 import { createHash, randomBytes } from 'node:crypto'; import { existsSync } from 'node:fs'; import { fileURLToPath } from 'node:url';
 import { z, ZodError } from 'zod';
-import { makeAuth, type Session } from './auth.ts'; import type { Config } from './config.ts'; import type { Db } from './db.ts'; import { adminRoutes } from './admin.ts';
+import { makeAuth, type Session } from './auth.ts'; import type { Config } from './config.ts'; import type { Db } from './db.ts'; import { adminRoutes } from './admin.ts'; import { phase0Routes } from './phase0.ts';
 
 declare module 'fastify' { interface FastifyRequest { session: Session } }
 export class Problem extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
@@ -90,6 +90,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
       return user(r, async q => { await q('select ensure_profile($1)', [r.session.name ?? null]); return (await q('select accept_invitation($1) id', [hash(token)]))[0]; }); });
     await adminRoutes(s, cfg, db);
   });
+  await phase0Routes(app);   // Phase 0 only: stays off unless PHASE0_KEY and the META_* settings are set
   const dist = fileURLToPath(new URL('../../web/dist', import.meta.url));
   if (existsSync(dist)) await app.register(fastifyStatic, { root: dist });
   app.setNotFoundHandler((req, reply) => req.method === 'GET' && !req.url.startsWith('/api/') && existsSync(dist) ? reply.sendFile('index.html') : reply.status(404).send({ message: 'Not found.' }));

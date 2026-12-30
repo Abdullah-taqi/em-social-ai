@@ -25,7 +25,11 @@ Use a spare professional Instagram account. These commands publish publicly; del
 5. Copy `.env.example` to `.env` and fill in the Phase 0 lines. Put the secret only there, never in chat or GitHub.
 6. Put two JPEG photos and one MP4 at public addresses.
 
-## Run
+## Run on the live site (read-only, no computer set-up)
+
+Owner decision, 30 Dec 2026: the connection test runs on the live site. In Render, add `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`, `META_REDIRECT_URI` (the live `/callback` address), `META_GRAPH_VERSION` and `PHASE0_KEY` (any 24+ characters you choose). Open `/phase0`, enter the key, and sign in as the test account. The page reads the account, permissions, posting allowance and latest posts. It cannot post. The token is used once and not saved, so test 4 (token after 24 hours) still needs the command line. Mock: `apps/server/test/phase0.test.ts` proves the page logic only. **Delete `PHASE0_KEY` and `/phase0` when Phase 0 has passed.**
+
+## Run from the command line
 
 ```bash
 npm run phase0 -- connect
