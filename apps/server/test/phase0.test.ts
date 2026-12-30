@@ -5,7 +5,8 @@ import { phase0Routes } from '../src/phase0.ts';
 
 const KEY = 'k'.repeat(30), SECRET = 'mock-app-secret-value', TOKEN = 'mock-access-token-value';
 const env = { PHASE0_KEY: KEY, META_APP_ID: '1', META_APP_SECRET: SECRET, META_LOGIN_CONFIG_ID: '2', META_REDIRECT_URI: 'https://example.test/callback', META_GRAPH_VERSION: 'v1.0' };
-const calls: { method: string; path: string }[] = [];
+const calls: { method: string; path: string }[] = [], posts: any[] = [];
+let publishes = 0, publishAnswer: 'ok' | 'lost' = 'ok';
 const mockFetch = (async (url: URL, init: any) => {
   calls.push({ method: init?.method ?? 'GET', path: url.pathname });
   const body = url.pathname.endsWith('/oauth/access_token') ? { access_token: TOKEN, expires_in: 5000 }
@@ -13,11 +14,15 @@ const mockFetch = (async (url: URL, init: any) => {
     : url.pathname.endsWith('/me/assigned_instagram_accounts') ? { data: [{ id: '17', username: 'test.account' }] }
     : url.pathname.endsWith('/me') ? { client_business_id: '999' }
     : url.pathname.endsWith('/content_publishing_limit') ? { data: [{ quota_usage: 1, config: { quota_total: 50 } }] }
+    : url.pathname.endsWith('/17/media') && init?.method === 'POST' ? (posts.push(JSON.parse(init.body)), { id: 'c1' })
+    : url.pathname.endsWith('/17/media_publish') ? (publishes++, publishAnswer === 'lost' ? null : { id: 'p1' })
+    : url.pathname.endsWith('/c1') ? { status_code: 'FINISHED' }
     : url.pathname.endsWith('/media') ? { data: [{ id: 'm1', media_type: 'IMAGE', timestamp: '2026-12-01T00:00:00+0000' }] } : { error: { message: 'unexpected ' + url.pathname } };
+  if (body === null) throw new TypeError('network lost');
   return { ok: !('error' in body), status: 'error' in body ? 400 : 200, json: async () => body } as Response;
 }) as unknown as typeof fetch;
 
-async function build(e: Record<string, string | undefined>) { const app = Fastify(); const on = await phase0Routes(app, e, mockFetch); return { app, on }; }
+async function build(e: Record<string, string | undefined>) { const app = Fastify(); const on = await phase0Routes(app, e, mockFetch, async () => {}); return { app, on }; }
 const form = (key: string) => ({ method: 'POST' as const, url: '/phase0/start', headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: 'key=' + encodeURIComponent(key) });
 const stateOf = (html: string) => new URL(html.match(/href="([^"]+)"/)![1].replaceAll('&amp;', '&')).searchParams.get('state')!;
 
@@ -31,7 +36,7 @@ test('wrong key is refused and starts nothing', async () => {
   const { app } = await build(env); assert.equal((await app.inject(form('wrong'))).statusCode, 403);
   assert.equal((await app.inject('/callback?code=x&state=y')).statusCode, 400); await app.close();
 });
-test('connect: reads only, shows no secret or token, link works once, wrong state refused', async () => {
+test('connect: posts nothing, shows no secret or token, link works once, wrong state refused', async () => {
   calls.length = 0; const { app } = await build(env);
   const start = await app.inject(form(KEY)); assert.equal(start.statusCode, 200); const state = stateOf(start.body);
   assert.equal((await app.inject('/callback?code=c&state=wrong')).statusCode, 400);   // wrong state also burns the attempt
@@ -43,4 +48,32 @@ test('connect: reads only, shows no secret or token, link works once, wrong stat
   assert.equal((await app.inject(`/callback?code=c&state=${s2}`)).statusCode, 400);   // single use
   assert.ok(calls.every(c => c.method === 'GET' || c.path.endsWith('/oauth/access_token')), 'no write request to Meta');
   assert.ok(!calls.some(c => /media_publish|\/media$/.test(c.path) && c.method === 'POST')); await app.close();
+});
+
+const story = (f: Record<string, string>) => ({ method: 'POST' as const, url: '/phase0/story', headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: new URLSearchParams(f).toString() });
+const sidOf = (html: string) => html.match(/name="sid" value="([^"]+)"/)![1];
+async function connected(app: any) { const st = stateOf((await app.inject(form(KEY))).body); return (await app.inject(`/callback?code=c&state=${st}`)).body as string; }
+
+test('test Story: needs key, the word POST and a live button; posts once; never shows secrets', async () => {
+  posts.length = 0; publishes = 0; publishAnswer = 'ok'; const { app } = await build(env);
+  const page1 = await connected(app); const sid = sidOf(page1); assert.equal(publishes, 0, 'connecting posts nothing');
+  assert.equal((await app.inject(story({ sid, key: 'wrong', confirm: 'POST' }))).statusCode, 403);
+  assert.equal((await app.inject(story({ sid, key: KEY, confirm: 'post' }))).statusCode, 400);
+  assert.equal(posts.length + publishes, 0, 'refused requests sent nothing to Instagram');
+  const ok = await app.inject(story({ sid, key: KEY, confirm: 'POST' }));
+  assert.equal(ok.statusCode, 200); assert.match(ok.body, /Story posted/);
+  assert.equal(posts.length, 1); const { appsecret_proof, ...sent } = posts[0]; assert.ok(appsecret_proof); assert.deepEqual(sent, { media_type: 'STORIES', image_url: 'https://example.test/phase0/test-story.jpg' }); assert.equal(publishes, 1);
+  for (const secret of [TOKEN, SECRET, KEY]) assert.ok(!ok.body.includes(secret) && !page1.includes(secret));
+  assert.equal((await app.inject(story({ sid, key: KEY, confirm: 'POST' }))).statusCode, 400);   // second press does nothing
+  assert.equal(publishes, 1); await app.close();
+});
+test('test Story: a lost answer is reported as unknown, never resent', async () => {
+  posts.length = 0; publishes = 0; publishAnswer = 'lost'; const { app } = await build(env);
+  const sid = sidOf(await connected(app)); const res = await app.inject(story({ sid, key: KEY, confirm: 'POST' }));
+  assert.match(res.body, /Do not press the button again|Do not retry|Result unknown/i); assert.equal(publishes, 1, 'publish was sent exactly once');
+  assert.equal((await app.inject(story({ sid, key: KEY, confirm: 'POST' }))).statusCode, 400); assert.equal(publishes, 1); publishAnswer = 'ok'; await app.close();
+});
+test('the test picture is served for Instagram to fetch', async () => {
+  const { app } = await build(env); const r = await app.inject('/phase0/test-story.jpg');
+  assert.equal(r.statusCode, 200); assert.equal(r.headers['content-type'], 'image/jpeg'); assert.ok(r.rawPayload.length > 1000); await app.close();
 });
