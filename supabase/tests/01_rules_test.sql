@@ -165,6 +165,26 @@ set request.jwt.claim.sub='00000000-0000-0000-0000-000000000002';
 select t.throws(format($$select public.set_content_media(%L, 2, '{}')$$, :'m1'),'Another agency cannot change the media of this post');
 select t.ok(not exists (select 1 from media_assets where organization_id::text like 'a0000000%') and exists (select 1 from media_assets where id = 'f0000000-0000-0000-0000-000000000004'),'Another agency sees only its own files');
 reset role; delete from content_items where id = :'m1'; delete from media_assets where id::text like 'f0000000-%';
+-- Post now (migration 0009)
+reset role; select id as acc1 from social_accounts where organization_id = 'a0000000-0000-0000-0000-000000000001' \gset
+select id as acc_b from social_accounts where organization_id = 'b0000000-0000-0000-0000-000000000001' \gset
+set role authenticated; set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
+select public.create_draft('a0000000-0000-0000-0000-000000000001','image','h','c','','{}',now()+interval '2 day',true) as pn \gset
+select t.throws(format($$select public.post_now(%L, 1, %L)$$, :'pn', :'acc1'),'A post that is not approved cannot be posted now');
+select count(*) from public.approve_content(array[:'pn'::uuid], array[1]);
+select t.ok((select social_account_id is null from content_items where id = :'pn'),'An approved post is not linked to any account, so it cannot go out on its own');
+select t.throws(format($$select public.post_now(%L, 9, %L)$$, :'pn', :'acc1'),'A stale version cannot be posted now');
+select t.throws(format($$select public.post_now(%L, 1, %L)$$, :'pn', :'acc_b'),'Another business''s account cannot be used');
+set request.jwt.claim.sub='00000000-0000-0000-0000-000000000002';
+select t.throws(format($$select public.post_now(%L, 1, %L)$$, :'pn', :'acc1'),'Another agency cannot post it');
+set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
+reset role; update organizations set publishing_paused = true where id = 'a0000000-0000-0000-0000-000000000001'; set role authenticated; set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
+select t.throws(format($$select public.post_now(%L, 1, %L)$$, :'pn', :'acc1'),'A paused business cannot post now');
+reset role; update organizations set publishing_paused = false where id = 'a0000000-0000-0000-0000-000000000001'; set role authenticated; set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
+select public.post_now(:'pn', 1, :'acc1') as pnr \gset
+select t.ok(:'pnr' = 'scheduled' and (select status = 'scheduled' and social_account_id = :'acc1' and scheduled_at <= now() from content_items where id = :'pn'),'Post now links the account and queues exactly that post');
+select t.throws(format($$select public.post_now(%L, 1, %L)$$, :'pn', :'acc1'),'It cannot be queued twice');
+reset role; delete from content_items where id = :'pn';
 -- set-up for the parallel test in run.sh
 delete from spend_budgets; delete from usage_ledger; update usage_allowances set used=0,reserved=0,limit_qty=5;
 \echo

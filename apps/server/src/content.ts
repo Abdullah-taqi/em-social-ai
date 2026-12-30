@@ -3,7 +3,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Db } from './db.ts';
-import { Problem } from './app.ts'; import type { Config } from './config.ts'; import { linkKey, mediaLink } from './media.ts';
+import { Problem } from './app.ts'; import type { Config } from './config.ts'; import { linkKey, mediaLink } from './media.ts'; import { instagramReady } from './instagram.ts';
 
 export const REASONS = ['design_style', 'unnatural', 'wrong_product', 'poor_caption', 'wrong_audience', 'incorrect_information', 'repetitive', 'wrong_time', 'other'] as const;
 const uid = z.uuid(), when = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Please choose a date and time.');
@@ -15,11 +15,11 @@ const hasText = (b: { hook: string; caption: string }) => b.hook.length + b.capt
 const create = words.extend({ format: z.enum(['image', 'carousel', 'reel', 'story']), when: when.nullable().default(null), submit: z.boolean().default(false) });
 const edit = words.extend({ expected: z.number().int().positive() });
 const LOCAL = (p: string, org: string) => `((${p})::timestamp at time zone (select timezone from organizations where id = ${org}))`;
-const SELECT = `select c.id, c.organization_id, c.format, c.status, c.scheduled_at, c.current_version, c.approved_version, c.attention_reason, c.social_account_id,
+const SELECT = `select c.id, c.organization_id, c.format, c.status, c.scheduled_at, c.current_version, c.approved_version, c.attention_reason, c.social_account_id, c.published_at,
     v.hook, v.caption, v.cta, v.hashtags, o.timezone from content_items c
   join content_versions v on v.content_item_id = c.id and v.version = c.current_version join organizations o on o.id = c.organization_id`;
 
-export async function contentRoutes(s: FastifyInstance, db: Db, cfg: Config, env: Record<string, string | undefined>) {
+export async function contentRoutes(s: FastifyInstance, db: Db, cfg: Config, env: Record<string, string | undefined>, afterPostNow?: () => void) {
   const key = linkKey(env, cfg);
   const user = <T>(r: FastifyRequest, fn: Parameters<typeof db.asUser<T>>[1]) => db.asUser<T>(r.session.userId, fn);
   const gone = () => new Problem(404, 'We could not find that, or you do not have access to it.');
@@ -38,8 +38,20 @@ export async function contentRoutes(s: FastifyInstance, db: Db, cfg: Config, env
     return user(r, async q => { const [c] = await q(`${SELECT} where c.id = $1`, [id]); if (!c) throw gone();
       const history = await q(`select action, reason, note, created_at from content_feedback where content_item_id = $1 order by created_at desc limit 20`, [id]),
         media = (await q(`select m.id, m.media_type, m.width, m.height from content_assets ca join media_assets m on m.id = ca.asset_id where ca.content_item_id = $1 and ca.version = $2 and ca.role = 'source' order by ca.position`, [id, c.current_version]))
-          .map(m => ({ ...m, url: mediaLink(key, '', m.id, 900) }));
-      return { ...c, history, media }; }); });
+          .map(m => ({ ...m, url: mediaLink(key, '', m.id, 900) })),
+        accounts = await q(`select a.id, a.username from social_accounts a join social_connections k on k.id = a.connection_id where a.organization_id = $1 and a.status = 'connected' and k.status = 'active' order by a.username`, [c.organization_id]);
+      return { ...c, history, media, accounts }; }); });
+  // The one button that sends a real post (IG-7). Needs the exact words "POST", an approved version that is still current, and media.
+  s.post('/api/content/:id/post-now', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async r => { const { id } = z.object({ id: uid }).parse(r.params),
+      b = z.object({ expected: z.number().int().positive(), account: uid.optional(), confirm: z.literal('POST') }).parse(r.body);
+    if (!instagramReady(env)) throw new Problem(503, 'Posting to Instagram is not switched on yet. Please try again later.');
+    const out = await user(r, async q => { const [c] = await q('select organization_id, format from content_items where id = $1', [id]); if (!c) throw gone();
+      const accts = await q(`select a.id from social_accounts a join social_connections k on k.id = a.connection_id where a.organization_id = $1 and a.status = 'connected' and k.status = 'active'`, [c.organization_id]);
+      const account = b.account ?? (accts.length === 1 ? accts[0].id : null); if (!account) throw new Problem(400, accts.length ? 'Please choose which Instagram account to post to.' : 'Connect an Instagram account in Settings first.');
+      const [m] = await q(`select count(*)::int n from content_assets ca join media_assets a on a.id = ca.asset_id and a.status = 'ready' where ca.content_item_id = $1 and ca.version = $2 and ca.role = 'source'`, [id, b.expected]);
+      if (m.n < (c.format === 'carousel' ? 2 : 1)) throw new Problem(400, c.format === 'carousel' ? 'A carousel needs at least two photos. Please add them first.' : 'This post has no picture or video yet. Please add one first.');
+      return (await q('select post_now($1, $2, $3) status', [id, b.expected, account]))[0]; });
+    afterPostNow?.(); return out; });
   // Choose the pictures or videos for a post. Changing them is a change to the post: new version, approval withdrawn.
   s.put('/api/content/:id/media', async r => { const { id } = z.object({ id: uid }).parse(r.params), b = z.object({ expected: z.number().int().positive(), assets: z.array(uid).max(10) }).parse(r.body);
     return user(r, async q => { const [c] = await q('select format from content_items where id = $1', [id]); if (!c) throw gone();

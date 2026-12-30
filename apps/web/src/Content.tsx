@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'; import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState, type FormEvent } from 'react'; import { Link, useNavigate } from 'react-router-dom';
 import { api } from './api.ts'; import { Attach } from './Media.tsx'; import { Field, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts';
 const TONE: Record<string, 'good' | 'warn' | 'bad' | 'plain'> = { approved: 'good', scheduled: 'good', published: 'good', pending_approval: 'warn', needs_review: 'warn', failed: 'bad', rejected: 'bad' };
 const fmt = (iso: string | null, tz: string) => iso ? new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: tz }).format(new Date(iso)) : w.content.noTime;
@@ -29,6 +29,17 @@ function List({ id }: { id: string }) {
       extra={c.status === 'pending_approval' && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5 accent-brand" checked={picked.includes(c.id)} onChange={e => setPicked(p => e.target.checked ? [...p, c.id] : p.filter(x => x !== c.id))} />{w.content.pick}</label>} />)}</div>}
     {picked.length > 0 && <div className="fixed inset-x-0 bottom-16 z-20 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-line bg-white p-3 shadow-lg md:bottom-6"><span className="font-semibold">{picked.length} {t.selected}</span><button className="btn btn-main" disabled={a.busy} onClick={approve}>{t.approveSelected}</button></div>}</>;
 }
+function PostNow({ c, reload }: { c: any; reload: () => void }) {
+  const t = w.postNow, a = useAction(), [ask, setAsk] = useState(false), [acct, setAcct] = useState<string>(c.accounts?.[0]?.id ?? ''), busy = ['scheduled', 'publishing'].includes(c.status);
+  useEffect(() => { if (!busy) return; const i = setInterval(reload, 5000); return () => clearInterval(i); }, [busy, reload]);
+  if (c.status === 'published') return <section className="card max-w-2xl bg-good-soft"><h2>{t.done}</h2><p>{t.check}</p></section>;
+  if (busy) return <section className="card max-w-2xl" role="status"><h2>{t.title}</h2><p>{t.busy}</p></section>;
+  if (c.status !== 'approved') return null;
+  const name = c.accounts.find((x: any) => x.id === acct)?.username;
+  return <section className="card grid max-w-2xl gap-3"><h2>{t.title}</h2>
+    {!c.accounts.length ? <p>{t.needConnect}</p> : !c.media.length ? <p>{t.needMedia}</p> : !ask ? <><p>{t.ready}</p>{c.accounts.length > 1 && <label className="grid gap-1">{t.to}<select value={acct} onChange={e => setAcct(e.target.value)}>{c.accounts.map((x: any) => <option key={x.id} value={x.id}>@{x.username}</option>)}</select></label>}<button className="btn btn-main justify-self-start" onClick={() => setAsk(true)}>{t.button}</button></>
+      : <><p className="font-semibold">{t.confirm} @{name}.</p><p>{t.warn}</p><Problem error={a.error} /><div className="flex flex-wrap gap-3"><button className="btn btn-main" disabled={a.busy} onClick={() => a.run(() => api(`/content/${c.id}/post-now`, 'POST', { expected: c.current_version, account: acct, confirm: 'POST' })).then(ok => { setAsk(false); if (ok) reload(); })}>{t.yes}</button><button className="btn" disabled={a.busy} onClick={() => setAsk(false)}>{t.no}</button></div></>}</section>;
+}
 function Review({ id, cid }: { id: string; cid: string }) {
   const { data: c, error, reload } = useApi(`/content/${cid}`), a = useAction(), go = useNavigate(), [mode, setMode] = useState<'view' | 'edit' | 'move' | 'reject'>('view'), t = w.post; if (!c) return <Loading error={error} retry={reload} />;
   const back = `/b/${id}/content`, done = () => { setMode('view'); reload(); }, live = !['publishing', 'published'].includes(c.status);
@@ -41,6 +52,7 @@ function Review({ id, cid }: { id: string; cid: string }) {
       {c.hashtags.length > 0 && <p className="break-words text-brand">{c.hashtags.map((h: string) => '#' + h).join(' ')}</p>}{!c.hook && !c.caption && <p className="text-quiet">{t.empty}</p>}
       {c.status === 'approved' && !c.social_account_id && <p className="rounded-lg bg-brand-soft px-3 py-2">{t.approved}</p>}</article>
     <Attach id={id} c={c} reload={reload} editable={live && mode === 'view'} />
+    {mode === 'view' && <PostNow c={c} reload={reload} />}
     <Problem error={a.error} />
     {mode === 'view' && ['draft', 'pending_approval'].includes(c.status) && !c.social_account_id && <p className="max-w-2xl rounded-lg bg-brand-soft px-4 py-3">{t.approveNote}</p>}
     {mode === 'view' && <div className="flex max-w-2xl flex-wrap gap-3">

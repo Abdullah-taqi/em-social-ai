@@ -19,9 +19,9 @@ const FRIENDLY: [string, number, string][] = [
   ['suspended', 403, 'Your account is on hold. Please contact support.'], ['forbidden', 403, 'Your account is on hold. Please contact support.'], ['invalid timezone', 400, 'Please choose a time zone from the list.'],
   ['edited elsewhere', 409, 'This post was changed by someone else. Please open it again to see the latest.'], ['already publishing', 409, 'This post is already being posted, so it can no longer be changed.'],
   ['time must be in the future', 400, 'Please choose a time in the future.'], ['caption too long', 400, 'A caption can have up to 2,200 characters.'], ['too many hashtags', 400, 'Please use up to 30 hashtags.'],
-  ['items and versions must match', 400, 'We could not understand that request.'], ['invalid format', 400, 'Please choose what kind of post this is.'], ['media not allowed', 400, 'Those pictures or videos do not fit this kind of post. A photo post takes one photo, a carousel two to ten photos, a Reel one video, and a Story one photo or video.']];
+  ['items and versions must match', 400, 'We could not understand that request.'], ['invalid format', 400, 'Please choose what kind of post this is.'], ['not approved', 409, 'Please approve this exact version of the post first. If it was changed, open it again and approve it.'], ['no account', 409, 'Connect an Instagram account in Settings first.'], ['posting paused', 403, 'Posting is paused or not available for this business right now. Check Settings.'], ['media not allowed', 400, 'Those pictures or videos do not fit this kind of post. A photo post takes one photo, a carousel two to ten photos, a Reel one video, and a Story one photo or video.']];
 
-export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; rateLimit?: number; env?: Record<string, string | undefined>; fetchImpl?: typeof fetch } = {}): Promise<FastifyInstance> {
+export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; rateLimit?: number; env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; afterPostNow?: () => void } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ? { redact: ['req.headers.authorization'], serializers: { req: (r: FastifyRequest) => ({ method: r.method, url: r.url.replace(/([?&](?:code|state|access_token)=)[^&]*/g, '$1[removed]'), host: r.headers.host, remoteAddress: r.ip, remotePort: r.socket?.remotePort }) } } : false, trustProxy: cfg.production ? (_address: string, hop: number) => hop < 1 : false, bodyLimit: 200_000 });
   const auth = makeAuth(cfg, db);
   await app.register(helmet, { contentSecurityPolicy: { directives: { connectSrc: ["'self'", ...(cfg.supabaseUrl ? [cfg.supabaseUrl] : [])], imgSrc: ["'self'", 'data:', 'blob:'], upgradeInsecureRequests: cfg.production ? [] : null } }, referrerPolicy: { policy: 'no-referrer' } });
@@ -93,7 +93,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
     s.post('/api/businesses/:id/access/:who/billing', async r => { const p = z.object({ id: z.uuid(), who: z.uuid() }).parse(r.params); return user(r, async q => (await q('select set_billing_access($1,$2,$3) allowed', [p.id, p.who, z.object({ allowed: z.boolean() }).parse(r.body).allowed]))[0]); });
     s.post('/api/invitations/accept', async r => { const { token } = z.object({ token: z.string().min(20).max(100) }).parse(r.body);
       return user(r, async q => { await q('select ensure_profile($1)', [r.session.name ?? null]); return (await q('select accept_invitation($1) id', [hash(token)]))[0]; }); });
-    await contentRoutes(s, db, cfg, opts.env ?? process.env);
+    await contentRoutes(s, db, cfg, opts.env ?? process.env, opts.afterPostNow);
     await mediaRoutes(s, cfg, db, opts.env ?? process.env);
     await adminRoutes(s, cfg, db);
   });
