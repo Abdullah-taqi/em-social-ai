@@ -1,13 +1,22 @@
 // PHASE 0 ONLY. An Instagram connection check for the owner. Remove when Phase 0 has passed.
 // Switched off unless PHASE0_KEY and the META_* settings are all present.
-// Connecting only reads. The one write is a plain test Story (it disappears after 24 hours), posted once,
-// only after the connection, the key again and the word POST. The token lives in server memory for 10 minutes
+// Connecting only reads. The one write per connection is a plain test post the owner chooses (Story, feed photo,
+// two-picture carousel, or a 5-second Reel), sent once, only after the connection, the key again and the word POST.
+// Test posts are labelled as tests and are deleted by hand. The token lives in server memory for 10 minutes
 // for that one step, is never saved, and is never shown.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 
-const TEST_IMAGE = readFileSync(new URL('../assets/phase0-test-story.jpg', import.meta.url));
+const asset = (n: string) => readFileSync(new URL('../assets/' + n, import.meta.url));
+const ASSETS: Record<string, { type: string; data: Buffer }> = {
+  'test-story.jpg': { type: 'image/jpeg', data: asset('phase0-test-story.jpg') },
+  'test-feed-1.jpg': { type: 'image/jpeg', data: asset('phase0-test-feed-1.jpg') },
+  'test-feed-2.jpg': { type: 'image/jpeg', data: asset('phase0-test-feed-2.jpg') },
+  'test-reel.mp4': { type: 'video/mp4', data: asset('phase0-test-reel.mp4') },
+};
+const KINDS: Record<string, string> = { story: 'Story (gone after 24 hours)', photo: 'feed photo', carousel: 'carousel of 2 pictures', reel: 'Reel (5 seconds)' };
+const CAPTION = 'Test post for our app check. Please ignore. It will be deleted.';
 
 const REQUIRED = ['PHASE0_KEY', 'META_APP_ID', 'META_APP_SECRET', 'META_LOGIN_CONFIG_ID', 'META_REDIRECT_URI', 'META_GRAPH_VERSION'];
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -22,7 +31,7 @@ export async function phase0Routes(app: FastifyInstance, env: Record<string, str
   if (why) return false;
   const { makeClient, configFromEnv } = await import(['..', '..', '..', 'phase0', 'instagram.mjs'].join('/')) as any;
   const ig = makeClient(configFromEnv(env), { fetchImpl, ...(sleep && { sleep }) });
-  const imageUrl = new URL('/phase0/test-story.jpg', env.META_REDIRECT_URI).toString();
+  const url = (n: string) => new URL('/phase0/' + n, env.META_REDIRECT_URI).toString();
   const keyOk = (k: unknown) => timingSafeEqual(sha(String(k ?? '')), sha(env.PHASE0_KEY!));
   const sessions = new Map<string, { token: string; account: string; username: string; expires: number }>();   // memory only, 10 minutes, one use
   const callbackPath = new URL(env.META_REDIRECT_URI!).pathname;
@@ -43,22 +52,31 @@ export async function phase0Routes(app: FastifyInstance, env: Record<string, str
         <p><a href="${esc(ig.loginUrl(state))}" style="display:inline-block;padding:.7rem 1.2rem;background:#111;color:#fff;border-radius:.4rem;text-decoration:none">Continue to Instagram</a></p>
         <p>This link works once and for 10 minutes.</p>`));
     });
-    s.get('/phase0/test-story.jpg', limit, async (_r, reply) => reply.type('image/jpeg').header('cache-control', 'no-store').send(TEST_IMAGE));   // Instagram fetches this
-    s.post('/phase0/story', limit, async (r, reply) => {
-      const b = (r.body ?? {}) as Record<string, string>, sess = sessions.get(String(b.sid ?? ''));
+    for (const [name, a] of Object.entries(ASSETS)) s.get('/phase0/' + name, limit, async (_r, reply) => reply.type(a.type).header('cache-control', 'no-store').send(a.data));   // Instagram fetches these
+    s.post('/phase0/post', limit, async (r, reply) => {
+      const b = (r.body ?? {}) as Record<string, string>, sess = sessions.get(String(b.sid ?? '')), kind = String(b.kind ?? '');
       const stop = (code: number, m: string) => reply.status(code).type('text/html').send(page(`<h1>Not posted</h1><p>${esc(m)}</p><p>Nothing was sent to Instagram.</p>`));
       if (!keyOk(b.key)) return stop(403, 'That key is not right.');
+      if (!(kind in KINDS)) return stop(400, 'Choose what to post.');
       if (b.confirm !== 'POST') return stop(400, 'You need to type POST in capital letters to confirm.');
       if (!sess || sess.expires < Date.now()) { sessions.delete(String(b.sid ?? '')); return stop(400, 'This button is no longer active. Connect again from the check page.'); }
       sessions.delete(b.sid);   // one use, and never resent: removed before anything is sent
+      const what = KINDS[kind].split(' (')[0];
       try {
-        const container = await ig.createContainer(sess.account, { media_type: 'STORIES', image_url: imageUrl }, sess.token);
-        await ig.waitUntilReady(container, sess.token, { tries: 10, everyMs: 3000 });
+        let container: string, wait = { tries: 10, everyMs: 3000 };
+        if (kind === 'story') container = await ig.createContainer(sess.account, { media_type: 'STORIES', image_url: url('test-story.jpg') }, sess.token);
+        else if (kind === 'photo') container = await ig.createContainer(sess.account, { image_url: url('test-feed-1.jpg'), caption: CAPTION }, sess.token);
+        else if (kind === 'carousel') {
+          const kids: string[] = [];
+          for (const n of ['test-feed-1.jpg', 'test-feed-2.jpg']) kids.push(await ig.createContainer(sess.account, { image_url: url(n), is_carousel_item: true }, sess.token));
+          container = await ig.createContainer(sess.account, { media_type: 'CAROUSEL', children: kids, caption: CAPTION }, sess.token);
+        } else { container = await ig.createContainer(sess.account, { media_type: 'REELS', video_url: url('test-reel.mp4'), caption: CAPTION }, sess.token); wait = { tries: 20, everyMs: 3000 }; }
+        await ig.waitUntilReady(container, sess.token, wait);
         const res = await ig.publishOnce(sess.account, container, sess.token);
-        if (res.state === 'succeeded') return reply.type('text/html').send(page(`<h1>Story posted</h1><p>It is on <b>@${esc(sess.username)}</b> now and disappears after 24 hours.</p><p>Post ID: ${esc(res.postId ?? 'confirmed from status; not returned')}</p>${res.note ? `<p>${esc(res.note)}</p>` : ''}`));
+        if (res.state === 'succeeded') return reply.type('text/html').send(page(`<h1>${esc(what)} posted</h1><p>It is on <b>@${esc(sess.username)}</b> now. ${kind === 'story' ? 'It disappears after 24 hours.' : 'Please delete it by hand in the Instagram app.'}</p><p>Post ID: ${esc(res.postId ?? 'confirmed from status; not returned')}</p>${res.note ? `<p>${esc(res.note)}</p>` : ''}`));
         if (res.state === 'failed') return reply.status(502).type('text/html').send(page(`<h1>Not posted</h1><p>Instagram said: ${esc(res.error)}${res.code ? ` (code ${esc(res.code)})` : ''}</p><p>Nothing was posted.</p>`));
-        return reply.status(202).type('text/html').send(page(`<h1>Result unknown</h1><p>Instagram did not give a clear answer. <b>Do not press the button again.</b> Look at the Stories on @${esc(sess.username)} to see whether it appeared, and tell Claude.</p>`));
-      } catch (e: any) { return reply.status(502).type('text/html').send(page(`<h1>Not posted</h1><p>Meta said: ${esc(e.message)}${e.code ? ` (code ${esc(e.code)})` : ''}</p><p>${e.uncertain ? 'The answer was unclear. <b>Do not retry.</b> Check the account for the Story, then tell Claude.' : 'Nothing was posted.'}</p>`)); }
+        return reply.status(202).type('text/html').send(page(`<h1>Result unknown</h1><p>Instagram did not give a clear answer. <b>Do not press the button again.</b> Look at @${esc(sess.username)} to see whether it appeared, and tell Claude.</p>`));
+      } catch (e: any) { return reply.status(502).type('text/html').send(page(`<h1>Not posted</h1><p>Meta said: ${esc(e.message)}${e.code ? ` (code ${esc(e.code)})` : ''}</p><p>${e.uncertain ? 'The answer was unclear. <b>Do not retry.</b> Check the account, then tell Claude.' : 'Nothing was posted, or a half-made post that Instagram discards by itself.'}</p>`)); }
     });
     s.get(callbackPath, limit, async (r, reply) => {
       const q = r.query as Record<string, string | undefined>, attempt = pending; pending = null;   // single use
@@ -76,12 +94,13 @@ export async function phase0Routes(app: FastifyInstance, env: Record<string, str
         if (accounts.length === 1 && !missing.includes('instagram_content_publish')) {
           const sid = randomBytes(24).toString('base64url');
           sessions.set(sid, { token: t, account: accounts[0].id, username: accounts[0].username, expires: Date.now() + 10 * 60_000 });
-          storyForm = `<hr><h2>Optional: post one test Story</h2>
-            <p>This posts a plain grey picture that says "test" to <b>@${esc(accounts[0].username)}</b>. It disappears by itself after 24 hours. It is sent once. Skip this if you do not want it: just close the page.</p>
-            <form method="post" action="/phase0/story"><input type="hidden" name="sid" value="${esc(sid)}">
+          storyForm = `<hr><h2>Optional: post one test post</h2>
+            <p>This posts a plain grey test picture (or a 5-second grey test video) to <b>@${esc(accounts[0].username)}</b>. Feed photos, carousels and Reels stay on the account until you delete them by hand. It is sent once. To skip it, just close the page.</p>
+            <form method="post" action="/phase0/post"><input type="hidden" name="sid" value="${esc(sid)}">
+            <p>${Object.entries(KINDS).map(([k, v]) => `<label style="display:block;padding:.3rem 0"><input type="radio" name="kind" value="${k}" required> ${esc(v)}</label>`).join('')}</p>
             <label>Test key<br><input name="key" type="password" autocomplete="off" required style="width:100%;padding:.6rem;font-size:1rem"></label>
             <p><label>Type POST to confirm<br><input name="confirm" autocomplete="off" required style="width:100%;padding:.6rem;font-size:1rem"></label></p>
-            <p><button style="padding:.7rem 1.2rem;font-size:1rem">Post test Story</button></p></form>
+            <p><button style="padding:.7rem 1.2rem;font-size:1rem">Post the test</button></p></form>
             <p>This button works once, for 10 minutes. The access token is held in server memory until then, and never saved.</p>`;
         }
         const rows: string[] = [];
