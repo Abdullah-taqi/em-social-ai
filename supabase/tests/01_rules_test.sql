@@ -1,0 +1,124 @@
+\set ON_ERROR_STOP on
+\set QUIET on
+create schema t;
+create table t.results(n int generated always as identity, name text, ok boolean);
+create function t.ok(b boolean, name text) returns void language plpgsql security definer as $$
+begin insert into t.results(name, ok) values (name, coalesce(b,false)); raise notice '%  %', case when b then 'PASS' else 'FAIL' end, name; end $$;
+create function t.throws(q text, name text) returns void language plpgsql as $$
+begin execute q; perform t.ok(false, name); exception when others then perform t.ok(true, name||'  ['||left(sqlerrm,90)||']'); end $$;
+grant usage on schema t to public; grant execute on all functions in schema t to public;
+
+-- Two agencies; agency 1 has two businesses, one with an invited client
+insert into auth.users select ('00000000-0000-0000-0000-00000000000'||i)::uuid, 'u'||i||'@example.test' from generate_series(1,3) i;
+insert into profiles(id) select id from auth.users;
+insert into workspaces(id,name) values ('10000000-0000-0000-0000-000000000001','Agency 1'),('10000000-0000-0000-0000-000000000002','Agency 2');
+insert into workspace_members values ('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001'),('10000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000002');
+insert into organizations(id,workspace_id,name) values
+ ('a0000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','A1'),
+ ('a0000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','A2'),
+ ('b0000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000002','B1');
+insert into organization_members values ('a0000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000003');
+insert into plans(id,code,name,price_paise,limits,features) values ('c0000000-0000-0000-0000-000000000001','test','Test',49900,'{}','{publishing,reels}');
+insert into subscriptions(organization_id,plan_id,price_paise,status) select id,'c0000000-0000-0000-0000-000000000001',49900,'active' from organizations;
+insert into social_connections(organization_id) select id from organizations;
+insert into social_accounts(id,organization_id,connection_id,external_id,username)
+ select gen_random_uuid(), organization_id, id, 'ig-'||organization_id, 'user' from social_connections;
+insert into products(id,organization_id,name) values ('e0000000-0000-0000-0000-0000000000b1','b0000000-0000-0000-0000-000000000001','B product');
+insert into media_assets(id,organization_id,media_type,storage_key,mime,bytes,sha256) values
+ ('f0000000-0000-0000-0000-0000000000b1','b0000000-0000-0000-0000-000000000001','image','b/1','image/jpeg',10,'x');
+create function t.item(o uuid, at timestamptz) returns uuid language plpgsql security definer as $$
+declare i uuid; begin
+ insert into content_items(organization_id,social_account_id,format,status,scheduled_at)
+  select o, id,'image','pending_approval',at from social_accounts where organization_id=o returning id into i;
+ insert into content_versions(organization_id,content_item_id,version,caption) values (o,i,1,'v1'); return i; end $$;
+select t.item('a0000000-0000-0000-0000-000000000001', now()+interval '1 day') as a1_item \gset
+select t.item('a0000000-0000-0000-0000-000000000001', now()+interval '2 day') as a1_item2 \gset
+select t.item('b0000000-0000-0000-0000-000000000001', now()+interval '1 day') as b_item \gset
+
+-- Isolation
+set role authenticated;
+set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
+select t.ok((select count(*)=2 from organizations),'Agency owner sees only their own two businesses');
+select t.ok((select count(*)=0 from products),'Agency 1 cannot see agency 2 products');
+select t.ok((select count(*)=0 from media_assets),'Agency 1 cannot see agency 2 media');
+select t.throws($$insert into products(organization_id,name) values ('b0000000-0000-0000-0000-000000000001','x')$$,'Cannot write into another agency');
+select t.throws('select * from private.connection_credentials','Signed-in user cannot read Instagram credentials');
+select t.throws('select * from usage_ledger','Signed-in user cannot read internal costs');
+select t.throws($$update organizations set status='active'$$,'Customer cannot lift a suspension');
+select t.throws($$update content_items set status='scheduled'$$,'Customer cannot bypass approval by direct update');
+select t.throws($$select private.reserve_usage('k','a0000000-0000-0000-0000-000000000001',null,'posts',1,'x',0)$$,'Customer cannot call internal usage functions');
+set request.jwt.claim.sub='00000000-0000-0000-0000-000000000003';
+select t.ok((select count(*)=1 from organizations),'Invited business owner sees only their business');
+select t.ok((select count(*)=0 from subscriptions),'Invited business owner cannot see pricing by default');
+select t.ok((select count(*)=2 from content_items),'Invited business owner sees their content');
+reset role;
+update organization_members set can_view_billing=true;
+set role authenticated;
+select t.ok((select count(*)=1 from subscriptions),'Billing access works once delegated');
+reset role; update profiles set status='suspended' where id='00000000-0000-0000-0000-000000000003'; set role authenticated;
+select t.ok((select count(*)=0 from organizations),'Suspended user loses access');
+reset role;
+select t.throws(format($$insert into content_assets values ('a0000000-0000-0000-0000-000000000001',%L,1,0,'f0000000-0000-0000-0000-0000000000b1')$$,:'a1_item'),'Another business''s photo cannot be attached, even by server code');
+select t.throws($$insert into content_items(organization_id,product_id,format) values ('a0000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-0000000000b1','image')$$,'Another business''s product cannot be linked');
+select t.throws($$insert into social_accounts(organization_id,connection_id,external_id,username) select organization_id,id,'ig-b0000000-0000-0000-0000-000000000001','dup' from social_connections limit 1$$,'Same Instagram account cannot be live in two businesses');
+
+-- Approval
+select t.throws(format($$update content_items set status='scheduled' where id=%L$$,:'a1_item'),'Database refuses to schedule unapproved content');
+set role authenticated; set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
+select t.ok((select count(*)=2 from approve_content(array[:'a1_item',:'a1_item2',:'b_item']::uuid[],'{1,1,1}')),'Approve-all approves own posts and ignores another agency''s');
+select t.ok((select status='scheduled' from content_items where id=:'a1_item'),'Approved post enters the queue');
+select t.ok(save_content_version(:'a1_item',1,'h','new caption','c','{}','{}')=2,'Edit creates version 2');
+select t.ok((select status='pending_approval' and approved_version is null from content_items where id=:'a1_item'),'Edit after approval requires approval again');
+select t.ok((select count(*)=0 from approve_content(array[:'a1_item']::uuid[],'{1}')),'Approving a stale version does nothing');
+select t.throws(format($$select save_content_version(%L,1,'','','','{}','{}')$$,:'a1_item'),'Two people editing cannot overwrite each other');
+select t.ok(reschedule_content(:'a1_item2',now()+interval '3 day')='scheduled','Changing only the time keeps approval');
+select t.ok(reject_content(:'a1_item','poor_caption'),'Post can be rejected with a reason');
+reset role;
+
+-- Publishing
+update content_items set scheduled_at=now()-interval '5 min' where id=:'a1_item2';
+update workspaces set publishing_paused=true where name='Agency 1';
+select t.ok((select count(*)=0 from private.claim_due()),'Emergency pause stops due posts');
+update workspaces set publishing_paused=false;
+update social_connections set status='revoked' where organization_id='a0000000-0000-0000-0000-000000000001';
+select t.ok((select count(*)=0 from private.claim_due()),'Revoked Instagram access stops due posts');
+update social_connections set status='active';
+insert into feature_controls(scope,feature,enabled) values ('platform','publishing',false);
+insert into feature_controls(scope,scope_id,feature,enabled) values ('organization','a0000000-0000-0000-0000-000000000001','publishing',true);
+select t.ok((select count(*)=0 from private.claim_due()),'Lower level cannot override a platform-wide switch-off');
+delete from feature_controls;
+update organizations set status='suspended' where name='A1';
+select t.ok((select count(*)=0 from private.claim_due()),'Suspended business does not publish');
+update organizations set status='active' where name='A1';
+select t.ok((select count(*)=1 from private.claim_due()),'Due approved post is claimed');
+select t.ok((select count(*)=0 from private.claim_due()),'A claimed post cannot be claimed twice');
+update publish_attempts set state='uncertain'; update content_items set status='failed' where id=:'a1_item2';
+select t.throws(format($$insert into publish_attempts(organization_id,content_item_id) values ('a0000000-0000-0000-0000-000000000001',%L)$$,:'a1_item2'),'Uncertain result blocks a second publish');
+select t.item('a0000000-0000-0000-0000-000000000001', now()-interval '3 hour') as late \gset
+update content_items set approved_version=1,status='scheduled' where id=:'late';
+select t.ok((select count(*)=0 from private.claim_due()),'Missed post is not published late');
+select private.flag_overdue() as flagged \gset
+select t.ok(:flagged=1 and (select status='needs_review' from content_items where id=:'late'),'Missed post goes to review instead');
+select t.ok((select count(*)=0 from content_items where status in ('scheduled','publishing') and id=:'a1_item'),'Rejected post never re-enters the queue');
+
+-- Usage
+insert into usage_allowances values ('a0000000-0000-0000-0000-000000000001','ai_images',date_trunc('month',current_date),2);
+insert into spend_budgets(scope,period,period_start,limit_micros) values ('platform','month',date_trunc('month',current_date),50000);
+create function t.res(k text, est bigint default 20000) returns text language sql as $$ select outcome from private.reserve_usage(k,'a0000000-0000-0000-0000-000000000001',null,'ai_images',1,'image',est) $$;
+select t.ok(t.res('k1')='reserved','Usage reserved');
+select t.ok(t.res('k1')='duplicate','Retry of the same operation is not charged again');
+select t.ok(t.res('big',40000)='budget_reached','Platform spending cap stops generation');
+select t.ok((select reserved=1 from usage_allowances),'Refused request leaves the allowance untouched');
+select t.ok(t.res('k2')='reserved' and t.res('k3',1)='limit_reached','Plan limit is enforced');
+select t.ok((select private.settle_usage(id,false,0) from usage_ledger where idempotency_key='k2'),'Failed generation settles');
+select t.ok((select reserved=1 and used=0 from usage_allowances),'Failed generation returns the allowance');
+select t.ok((select private.settle_usage(id,true,33600) from usage_ledger where idempotency_key='k1') and not (select private.settle_usage(id,true,33600) from usage_ledger where idempotency_key='k1'),'Settling twice counts once');
+select t.ok((select used_micros=33600 and reserved_micros=0 from spend_budgets),'Actual cost is recorded');
+update platform_settings set paid_ai_paused=true;
+select t.ok(t.res('k9')='paused','Global AI off-switch works');
+update platform_settings set paid_ai_paused=false;
+select t.ok((select bool_and(rowsecurity) from pg_tables where schemaname in ('public','private')),'Every table has row level security on');
+-- set-up for the parallel test in run.sh
+delete from spend_budgets; delete from usage_ledger; update usage_allowances set used=0,reserved=0,limit_qty=5;
+\echo
+select count(*) filter (where ok) as passed, count(*) filter (where not ok) as failed from t.results;

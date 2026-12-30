@@ -1,0 +1,29 @@
+{
+  "name": "em-social-ai",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,web \"npm run dev -w @em/server\" \"npm run dev -w @em/web\"",
+    "build": "npm run build -w @em/web",
+    "start": "node apps/server/src/main.ts",
+    "make-admin": "node apps/server/src/make-admin.ts",
+    "typecheck": "tsc -p apps/server && tsc -p apps/web",
+    "test": "node --test phase0/test/*.test.mjs apps/server/test/*.test.ts",
+    "test:db": "supabase/tests/run.sh",
+    "cost": "node tools/cost-model.mjs",
+    "phase0": "node --env-file=.env phase0/cli.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "concurrently": "^10.1.0",
+    "typescript": "^7.1.2"
+  }
+}

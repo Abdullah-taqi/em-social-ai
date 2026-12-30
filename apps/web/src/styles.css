@@ -1,0 +1,14 @@
+@import "tailwindcss";
+@theme { --font-sans: "Inter Variable", system-ui, sans-serif; --font-head: "Plus Jakarta Sans Variable", "Inter Variable", sans-serif;
+  --color-brand: #4f46e5; --color-brand-soft: #eeedfd; --color-ink: #111827; --color-quiet: #5b677a; --color-line: #e3e7ee; --color-ground: #f8fafc;
+  --color-good: #047857; --color-good-soft: #dff5ec; --color-warn: #a1450a; --color-warn-soft: #fdf0d8; --color-bad: #b91c1c; --color-bad-soft: #fde8e8; }
+@layer base {
+  body { @apply bg-ground text-ink font-sans; } h1 { @apply font-head text-3xl font-bold tracking-tight; } h2 { @apply font-head text-xl font-bold; }
+  :focus-visible { outline: 3px solid #a5a0f5; outline-offset: 2px; }
+  input:not([type=checkbox]), textarea, select { @apply w-full min-h-11 rounded-lg border border-[#c4ccd8] bg-white px-3 py-2 text-base; } button { cursor: pointer; }
+}
+@layer components {
+  .card { @apply rounded-2xl border border-line bg-white p-5; }
+  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-white px-4 py-2 font-semibold hover:border-brand disabled:opacity-60; }
+  .btn-main { @apply border-brand bg-brand text-white hover:bg-[#4338ca]; } .btn-bad { @apply text-bad; } .link { @apply inline-flex min-h-11 items-center font-semibold text-brand; }
+}

@@ -1,0 +1,97 @@
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import helmet from '@fastify/helmet'; import rateLimit from '@fastify/rate-limit'; import fastifyStatic from '@fastify/static';
+import { createHash, randomBytes } from 'node:crypto'; import { existsSync } from 'node:fs'; import { fileURLToPath } from 'node:url';
+import { z, ZodError } from 'zod';
+import { makeAuth, type Session } from './auth.ts'; import type { Config } from './config.ts'; import type { Db } from './db.ts'; import { adminRoutes } from './admin.ts';
+
+declare module 'fastify' { interface FastifyRequest { session: Session } }
+export class Problem extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
+const hash = (t: string) => createHash('sha256').update(t).digest('hex');
+const text = (max: number) => z.string().trim().min(1).max(max), id = z.object({ id: z.uuid() });
+export const GOALS = ['enquiries', 'awareness', 'followers', 'website', 'products', 'sales', 'local', 'wholesale', 'credibility', 'seasonal'] as const;
+const business = z.object({ name: text(120), products: text(500), region: text(120), country: text(80), goal: z.enum(GOALS), timezone: z.string().max(60).default('Asia/Kolkata') });
+const edit = z.object({ name: text(120), products_summary: text(500), description: z.string().trim().max(2000), website: z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(300)]),
+  region: text(120), country: text(80), objectives: z.array(z.enum(GOALS)).max(10), timezone: z.string().max(60) }).partial();
+// Database messages turned into words a customer can act on
+const FRIENDLY: [string, number, string][] = [
+  ['not found', 404, 'We could not find that, or you do not have access to it.'], ['paused by agency', 403, 'Your agency paused posting for this business. Please ask them to resume it.'],
+  ['invitation expired', 410, 'This invitation has expired or was already used. Ask for a new one.'], ['invitation other email', 403, 'This invitation was sent to a different email address. Sign in with that address.'],
+  ['suspended', 403, 'Your account is on hold. Please contact support.'], ['forbidden', 403, 'Your account is on hold. Please contact support.'], ['invalid timezone', 400, 'Please choose a time zone from the list.']];
+
+export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; rateLimit?: number } = {}): Promise<FastifyInstance> {
+  const app = Fastify({ logger: opts.logger ? { redact: ['req.headers.authorization'] } : false, trustProxy: cfg.production ? (_address: string, hop: number) => hop < 1 : false, bodyLimit: 200_000 });
+  const auth = makeAuth(cfg, db);
+  await app.register(helmet, { contentSecurityPolicy: { directives: { connectSrc: ["'self'", ...(cfg.supabaseUrl ? [cfg.supabaseUrl] : [])], imgSrc: ["'self'", 'data:', 'blob:'], upgradeInsecureRequests: cfg.production ? [] : null } }, referrerPolicy: { policy: 'no-referrer' } });
+  await app.register(rateLimit, { max: opts.rateLimit ?? 300, timeWindow: '1 minute', errorResponseBuilder: () => new Problem(429, 'Too many requests. Please try again shortly.') });
+  app.setErrorHandler((e: any, req, reply) => {
+    if (e instanceof Problem) return reply.status(e.status).send({ message: e.message });
+    if (e instanceof ZodError) return reply.status(400).send({ message: 'Please check the highlighted details and try again.', fields: [...new Set(e.issues.map(i => String(i.path[0])))] });
+    const f = FRIENDLY.find(([k]) => e?.code === 'P0001' && e.message === k); if (f) return reply.status(f[1]).send({ message: f[2] });
+    if (e.statusCode && e.statusCode < 500) return reply.status(e.statusCode).send({ message: 'We could not understand that request.' });
+    req.log.error(e); return reply.status(500).send({ message: 'Something went wrong on our side. Nothing was changed. Please try again.' });
+  });
+  app.get('/api/health', async () => { await db.asOwner(q => q('select 1')); return { ok: true }; });
+  app.get('/api/config', async () => ({ mode: cfg.mode, supabaseUrl: cfg.supabaseUrl, supabaseAnonKey: cfg.supabaseAnonKey }));
+  if (cfg.mode === 'local' && !cfg.production) {
+    const cred = z.object({ email: z.email().max(200), password: z.string().min(8).max(200), name: z.string().trim().max(120).default('') });
+    const limit = { config: { rateLimit: { max: opts.rateLimit ?? 20, timeWindow: '1 minute' } } };
+    app.post('/api/local/signup', limit, async r => { const b = cred.parse(r.body), token = await auth.localSignUp(b.email, b.password, b.name); if (!token) throw new Problem(409, 'An account with this email already exists. Sign in instead.'); return { token }; });
+    app.post('/api/local/signin', limit, async r => { const b = cred.parse(r.body), token = await auth.localSignIn(b.email, b.password); if (!token) throw new Problem(401, 'That email and password do not match.'); return { token }; });
+  }
+  await app.register(async s => {
+    s.addHook('preHandler', async (req: FastifyRequest) => {
+      const t = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+      try { req.session = await auth.verify(t ?? ''); } catch { throw new Problem(401, 'Please sign in again.'); }
+    });
+    const user = <T>(r: FastifyRequest, fn: Parameters<typeof db.asUser<T>>[1]) => db.asUser<T>(r.session.userId, fn);
+
+    s.get('/api/me', async r => {
+      const [profile] = await user(r, async q => { const [{ s }] = await q('select ensure_profile($1) s', [r.session.name ?? null]); if (s !== 'active') throw new Problem(403, 'Your account is on hold. Please contact support.'); return q('select id, full_name from profiles where id = $1', [r.session.userId]); });
+      const businesses = await user(r, q => q(`select o.id, o.name, o.status, o.publishing_paused, o.workspace_id, exists(select 1 from workspace_members m where m.workspace_id = o.workspace_id and m.user_id = $1) as is_owner from organizations o order by o.created_at`, [r.session.userId]));
+      const workspaces = await user(r, q => q('select id, name, status, publishing_paused from workspaces'));
+      const [a] = await db.asService(q => q('select 1 from platform_admins where user_id = $1', [r.session.userId]));
+      return { profile, businesses, workspace: workspaces[0] ?? null, isAdmin: !!a };
+    });
+    s.post('/api/businesses', async r => { const b = business.parse(r.body); return user(r, async q => (await q('select create_business($1,$2,$3,$4,$5,$6) id', [b.name, b.products, b.region, b.country, b.goal, b.timezone]))[0]); });
+    s.get('/api/businesses', async r => user(r, q => q(`select o.id, o.name, o.status, o.publishing_paused, p.name as plan, sub.status as plan_status, sub.trial_ends_at,
+        (select count(*)::int from social_accounts a where a.organization_id = o.id and a.status = 'connected') as connected,
+        (select count(*)::int from social_accounts a where a.organization_id = o.id and a.status = 'needs_reconnect') as reconnect,
+        (select count(*)::int from content_items c where c.organization_id = o.id and c.status = 'pending_approval') as waiting,
+        (select count(*)::int from content_items c where c.organization_id = o.id and c.status = 'scheduled') as scheduled,
+        (select count(*)::int from content_items c where c.organization_id = o.id and c.status in ('failed','needs_review')) as attention,
+        (select min(c.scheduled_at) from content_items c where c.organization_id = o.id and c.status = 'scheduled') as next_post
+      from organizations o join workspace_members m on m.workspace_id = o.workspace_id and m.user_id = $1
+      left join subscriptions sub on sub.organization_id = o.id left join plans p on p.id = sub.plan_id order by o.created_at`, [r.session.userId])));
+    s.get('/api/businesses/:id', async r => { const { id: o } = id.parse(r.params); return user(r, async q => {
+      const [b] = await q(`select id, name, products_summary, description, website, region, country, objectives, timezone, status, status_reason, publishing_paused, publishing_paused_by_owner,
+        exists(select 1 from workspace_members m where m.workspace_id = organizations.workspace_id and m.user_id = $2) as is_owner,
+        (select publishing_paused from workspaces w where w.id = organizations.workspace_id) as workspace_paused,
+        (select count(*)::int from social_accounts a where a.organization_id = organizations.id and a.status = 'connected') as connected,
+        (select count(*)::int from media_assets a where a.organization_id = organizations.id and a.purpose = 'library') as photos,
+        (select count(*)::int from content_items c where c.organization_id = organizations.id and c.status = 'pending_approval') as waiting from organizations where id = $1`, [o, r.session.userId]);
+      if (!b) throw new Problem(404, 'We could not find that, or you do not have access to it.');
+      const [plan] = await q(`select p.name, s.status, s.price_paise::int, s.trial_ends_at from subscriptions s join plans p on p.id = s.plan_id where s.organization_id = $1`, [o]);
+      return { ...b, plan: plan ?? null };
+    }); });
+    s.patch('/api/businesses/:id', async r => { const { id: o } = id.parse(r.params), b = edit.parse(r.body), k = Object.keys(b); if (!k.length) throw new Problem(400, 'Nothing to save.');
+      if (b.timezone && !Intl.supportedValuesOf('timeZone').concat('Asia/Kolkata', 'UTC').includes(b.timezone)) throw new Problem(400, 'Please choose a time zone from the list.');
+      return user(r, async q => { const u = await q(`update organizations set ${k.map((c, i) => `${c} = $${i + 2}`).join(', ')} where id = $1 returning id`, [o, ...Object.values(b)]);   // names come from the schema above, never the request
+        if (!u.length) throw new Problem(404, 'We could not find that, or you do not have access to it.'); return { saved: true }; }); });
+    const paused = z.object({ paused: z.boolean() });
+    s.post('/api/businesses/:id/pause', async r => user(r, async q => (await q('select set_business_paused($1,$2) paused', [id.parse(r.params).id, paused.parse(r.body).paused]))[0]));
+    s.post('/api/workspaces/:id/pause', async r => user(r, async q => (await q('select set_workspace_paused($1,$2) paused', [id.parse(r.params).id, paused.parse(r.body).paused]))[0]));
+    s.get('/api/businesses/:id/access', async r => user(r, q => q('select * from list_access($1)', [id.parse(r.params).id])));
+    s.post('/api/businesses/:id/invitations', async r => { const { email } = z.object({ email: z.email().max(200) }).parse(r.body), token = randomBytes(24).toString('base64url');
+      await user(r, q => q('select create_invitation($1,$2,$3)', [id.parse(r.params).id, email, hash(token)]));
+      return { link: `${cfg.appUrl}/invite#${token}`, emailed: false }; });   // after "#", so the code never reaches server logs
+    s.delete('/api/businesses/:id/access/:who', async r => { const p = z.object({ id: z.uuid(), who: z.uuid() }).parse(r.params); return user(r, async q => (await q('select remove_access($1,$2) removed', [p.id, p.who]))[0]); });
+    s.post('/api/businesses/:id/access/:who/billing', async r => { const p = z.object({ id: z.uuid(), who: z.uuid() }).parse(r.params); return user(r, async q => (await q('select set_billing_access($1,$2,$3) allowed', [p.id, p.who, z.object({ allowed: z.boolean() }).parse(r.body).allowed]))[0]); });
+    s.post('/api/invitations/accept', async r => { const { token } = z.object({ token: z.string().min(20).max(100) }).parse(r.body);
+      return user(r, async q => { await q('select ensure_profile($1)', [r.session.name ?? null]); return (await q('select accept_invitation($1) id', [hash(token)]))[0]; }); });
+    await adminRoutes(s, cfg, db);
+  });
+  const dist = fileURLToPath(new URL('../../web/dist', import.meta.url));
+  if (existsSync(dist)) await app.register(fastifyStatic, { root: dist });
+  app.setNotFoundHandler((req, reply) => req.method === 'GET' && !req.url.startsWith('/api/') && existsSync(dist) ? reply.sendFile('index.html') : reply.status(404).send({ message: 'Not found.' }));
+  return app;
+}

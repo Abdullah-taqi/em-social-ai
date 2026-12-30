@@ -1,0 +1,47 @@
+import { useState, type FormEvent } from 'react'; import { Link, useNavigate } from 'react-router-dom';
+import { api, auth } from './api.ts'; import { day, Field, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts';
+type P = { id: string; refresh: () => void };
+export function Home({ id }: P) {
+  const { data: b, error, reload } = useApi(`/businesses/${id}`), t = w.home; if (!b) return <Loading error={error} retry={reload} />;
+  const held = b.status !== 'active', paused = b.publishing_paused || b.workspace_paused;
+  const steps: [string, boolean, string?][] = [[w.create.go.replace('Create my', 'Create your'), true], [w.nav.business + ': ' + t.details.toLowerCase(), !!b.description, `/b/${id}/business`], ['Connect Instagram', b.connected > 0], ['Add photos and videos', b.photos > 0], ['Approve your first week', false]];
+  return <><section className="grid gap-4 rounded-3xl bg-brand p-7 text-white sm:p-10"><h1 className="max-w-2xl sm:text-4xl">{held ? t.held : b.workspace_paused ? t.pausedAll : paused ? t.paused : !b.description ? t.details : `${b.name} ${t.ready}`}</h1><p className="max-w-xl">{held ? b.status_reason : paused ? t.pausedLine : !b.description ? t.detailsLine : t.connectLine}</p>
+    {!held && <Link className="btn justify-self-start border-0 text-brand" to={paused ? (b.workspace_paused ? '/all' : `/b/${id}/settings`) : `/b/${id}/business`}>{paused ? w.settings.resume : b.description ? w.business.title : t.details}</Link>}</section>
+    <section className="card"><h2>{t.steps}</h2><ol className="mt-3 divide-y divide-line">{steps.map(([s, ok, to]) => <li key={s} className="flex min-h-12 items-center justify-between gap-3 py-2"><span className={ok ? 'text-quiet' : 'font-semibold'}>{to && !ok ? <Link className="link" to={to}>{s}</Link> : s}</span>{ok ? <Tag tone="good">{t.done}</Tag> : !to && <Tag>{t.soon}</Tag>}</li>)}</ol></section></>;
+}
+export const Empty = ({ of }: { of: 'content' | 'calendar' }) => <><h1>{w[of].title}</h1><div className="card max-w-xl"><h2>{w[of].empty}</h2><p className="mt-2 text-quiet">{w[of].line}</p></div></>;
+export function Business({ id, refresh }: P) {
+  const { data: b, error, reload } = useApi(`/businesses/${id}`), a = useAction(), [saved, setSaved] = useState(false), t = w.business; if (!b) return <Loading error={error} retry={reload} />;
+  const zones = [...new Set([b.timezone, 'Asia/Kolkata', ...Intl.supportedValuesOf('timeZone')])];
+  const submit = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget), v: any = Object.fromEntries(f); v.objectives = f.getAll('objectives'); setSaved(false); a.run(() => api(`/businesses/${id}`, 'PATCH', v)).then(ok => { if (ok) { setSaved(true); refresh(); } }); };
+  return <><h1>{t.title}</h1><form className="card grid max-w-2xl gap-5" onSubmit={submit} onChange={() => setSaved(false)}>
+    <Field label={t.name} name="name" defaultValue={b.name} required maxLength={120} /><Field label={t.products} name="products_summary" defaultValue={b.products_summary} required maxLength={500} />
+    <Field label={t.description}>{i => <textarea id={i} name="description" rows={5} maxLength={2000} defaultValue={b.description ?? ''} />}</Field>
+    <Field label={t.website} name="website" type="url" placeholder="https://" defaultValue={b.website ?? ''} bad={a.bad('website')} />
+    <div className="grid gap-5 sm:grid-cols-2"><Field label={t.region} name="region" defaultValue={b.region} required /><Field label={t.country} name="country" defaultValue={b.country} required /></div>
+    <fieldset><legend className="mb-1 font-semibold">{t.goals}</legend><div className="grid sm:grid-cols-2">{Object.entries(w.goals).map(([k, v]) => <label key={k} className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5 accent-brand" name="objectives" value={k} defaultChecked={b.objectives.includes(k)} />{v}</label>)}</div></fieldset>
+    <Field label={t.timezone}>{i => <select id={i} name="timezone" defaultValue={b.timezone}>{zones.map(z => <option key={z}>{z}</option>)}</select>}</Field>
+    <Problem error={a.error} /><div className="flex items-center gap-4"><button className="btn btn-main" disabled={a.busy}>{t.save}</button>{saved && <span role="status" className="font-semibold text-good">{t.saved}</span>}</div></form>
+    {b.is_owner && <Access id={id} />}</>;
+}
+function Access({ id }: { id: string }) {
+  const { data, error, reload } = useApi<any[]>(`/businesses/${id}/access`), a = useAction(), [link, setLink] = useState(''), [copied, setCopied] = useState(false), t = w.access;
+  return <section className="card grid max-w-2xl gap-4"><div><h2>{t.title}</h2><p className="mt-1 text-quiet">{t.line}</p></div>{!data ? <Loading error={error} retry={reload} /> : !data.length ? <p>{t.nobody}</p> : <ul className="divide-y divide-line">{data.map(m => <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 py-2"><span className="break-all">{m.email}</span><Tag tone={m.kind === 'member' ? 'good' : 'warn'}>{m.kind === 'member' ? t.member : t.invited}</Tag>
+      {m.kind === 'member' && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5 accent-brand" checked={m.can_view_billing} onChange={e => { const allowed = e.target.checked; a.run(() => api(`/businesses/${id}/access/${m.id}/billing`, 'POST', { allowed })).then(reload); }} />{t.billing}</label>}
+      <button className="btn btn-bad" onClick={() => a.run(() => api(`/businesses/${id}/access/${m.id}`, 'DELETE')).then(reload)}>{t.remove}</button></li>)}</ul>}
+    <form className="flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); const f = e.currentTarget, email = new FormData(f).get('email'); setCopied(false); a.run(async () => { setLink((await api(`/businesses/${id}/invitations`, 'POST', { email })).link); f.reset(); }).then(reload); }}><div className="min-w-52 flex-1"><Field label={t.email} name="email" type="email" required /></div><button className="btn" disabled={a.busy}>{t.invite}</button></form><Problem error={a.error} />
+    {link && <div className="grid gap-2 rounded-xl bg-brand-soft p-4" role="status"><p>{t.link}</p><p className="break-all text-sm">{link}</p><button className="btn justify-self-start" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true), () => {})}>{copied ? t.copied : t.copy}</button></div>}</section>;
+}
+export function Settings({ id, refresh }: P) {
+  const { data: b, error, reload } = useApi(`/businesses/${id}`), a = useAction(), t = w.settings; if (!b) return <Loading error={error} retry={reload} />;
+  const locked = b.publishing_paused_by_owner && !b.is_owner;
+  return <><h1>{t.title}</h1><div className="grid max-w-4xl gap-5 md:grid-cols-2"><section className="card grid content-start gap-3"><h2>{t.posting}</h2><p>{locked ? t.byAgency : b.workspace_paused ? w.home.pausedAll : b.publishing_paused ? w.home.pausedLine : t.on}</p><Problem error={a.error} />{!locked && <button className="btn justify-self-start" disabled={a.busy} onClick={() => a.run(() => api(`/businesses/${id}/pause`, 'POST', { paused: !b.publishing_paused })).then(() => { reload(); refresh(); })}>{b.publishing_paused ? t.resume : t.pause}</button>}</section>
+    {b.plan && <section className="card"><h2>{t.plan}</h2><p className="mt-2">{b.plan.name}</p>{b.plan.status === 'trialing' && <p className="text-quiet">{t.trial} {day(b.plan.trial_ends_at)}</p>}</section>}
+    <section className="card"><h2 className="mb-3">{t.account}</h2><button className="btn" onClick={() => auth.signOut()}>{w.auth.out}</button></section></div></>;
+}
+export function All({ workspace, refresh }: { workspace: any; refresh: () => void }) {
+  const { data, error, reload } = useApi<any[]>('/businesses'), a = useAction(), go = useNavigate(), t = w.all; if (!data) return <Loading error={error} retry={reload} />;
+  return <><div className="flex flex-wrap items-center justify-between gap-3"><h1>{t.title}</h1><div className="flex flex-wrap gap-3"><Link className="btn btn-main" to="/new">{w.create.another}</Link><button className={'btn ' + (workspace.publishing_paused ? '' : 'btn-bad')} disabled={a.busy} onClick={() => a.run(() => api(`/workspaces/${workspace.id}/pause`, 'POST', { paused: !workspace.publishing_paused })).then(refresh)}>{workspace.publishing_paused ? t.resumeAll : t.pauseAll}</button></div></div><Problem error={a.error} />
+    {workspace.publishing_paused && <p className="rounded-lg bg-warn-soft px-4 py-3 font-semibold text-warn">{w.home.pausedAll}. {w.home.pausedLine}</p>}
+    <div className="grid gap-5 md:grid-cols-2">{data.map(b => <article key={b.id} className="card grid gap-3"><h2 className="break-words">{b.name}</h2><div className="flex flex-wrap gap-2">{b.status !== 'active' && <Tag tone="bad">{t.hold}</Tag>}{b.publishing_paused && <Tag tone="warn">{t.paused}</Tag>}<Tag tone={b.reconnect ? 'bad' : b.connected ? 'good' : 'plain'}>{b.reconnect ? t.reconnect : b.connected ? t.connected : t.notConnected}</Tag></div><p>{b.waiting} {t.waiting}, {b.scheduled} {t.scheduled}{b.attention > 0 && `, ${b.attention} ${t.attention}`}</p><p className="text-quiet">{b.plan}{b.plan_status === 'trialing' && `, ${w.settings.trial.toLowerCase()} ${day(b.trial_ends_at)}`}</p><button className="btn justify-self-start" onClick={() => go(`/b/${b.id}/home`)}>{t.open}</button></article>)}</div></>;
+}

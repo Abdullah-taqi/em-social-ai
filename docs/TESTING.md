@@ -1,0 +1,61 @@
+# Testing
+
+**Labels:** *Mock* checks our logic. *Real* means a real service was used. Only *Real* counts for Instagram, payments and analytics.
+
+| Command | Checks | Type |
+|---|---|---|
+| `npm test` | Instagram client logic, 9 tests | Mock |
+| `npm test` | Server: sign-in, isolation, invitations, pause, suspension, 9 tests | Real PostgreSQL rules, stand-in sign-in |
+| `npm run typecheck` | Code types | Static |
+| `npm run test:db` | Isolation, approval, publishing and usage rules | Real PostgreSQL, stand-in sign-in |
+| `node tools/check-docs.mjs` | Requirement IDs and section coverage | Documents |
+
+---
+
+# Phase 0 checklist
+
+Use a spare professional Instagram account. These commands publish publicly; delete the posts afterwards.
+
+## Set up
+
+1. In the [Meta developer site](https://developers.facebook.com), create an app owned by your business portfolio, with the use case "Manage messaging & content on Instagram".
+2. Open "API setup with Unified login" and create a configuration: system user token, Instagram account as the asset, permissions `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`.
+3. Add `http://localhost:3000/callback` as a redirect address. If Meta refuses it, use an HTTPS tunnel, put its address in `META_REDIRECT_URI`, and set `PORT=3000`.
+4. Add the test Instagram account as an Instagram Tester and accept the invitation inside Instagram.
+5. Copy `.env.example` to `.env` and fill in the Phase 0 lines. Put the secret only there, never in chat or GitHub.
+6. Put two JPEG photos and one MP4 at public addresses.
+
+## Run
+
+```bash
+npm run phase0 -- connect
+npm run phase0 -- quota
+npm run phase0 -- publish --type image --image URL --caption "Test" --confirm
+npm run phase0 -- publish --type carousel --image URL1 --image URL2 --caption "Test" --confirm
+npm run phase0 -- publish --type reel --video URL --caption "Test" --confirm
+npm run phase0 -- publish --type story --image URL --confirm
+npm run phase0 -- publish --type image --image URL --ai-label --confirm
+npm run phase0 -- recent
+npm run phase0 -- insights --media POST_ID
+npm run phase0 -- audio --query acoustic
+```
+
+## Record
+
+| # | Test | Must pass | Result |
+|---|---|---|---|
+| 1 | Connect without a Facebook Page | Yes | |
+| 2 | Granted permissions match the three requested | Yes | |
+| 3 | Photo, carousel, Reel and Story each appear in Instagram | Yes | |
+| 4 | Token still works after 24 hours and after 7 days | Yes | |
+| 5 | Remove the app's access in Instagram or Meta settings: what error do we get? | Yes | |
+| 6 | Connect a second business: does the first still work? | Yes | |
+| 7 | Same portfolio authorised twice: does the first token survive? | Yes | |
+| 8 | AI label visible on the labelled post | Yes | |
+| 9 | Insights for each format, checked after 48 hours; do whole carousels return any? | No, but shapes ANA-1 | |
+| 10 | Audio search works, and a track can be attached to a Reel | No, decides AUD-3 | |
+| 11 | **A shop owner with no business portfolio connects alone.** Time it and note each point of confusion | Yes, or agree a remedy | |
+| 12 | `phase0/reel-benchmark.sh` on Render Standard: under 90 seconds, under 1.2 GB | Yes | |
+| 13 | A signed R2 link works as the media address | Yes | |
+
+**Gate:** if 1, 3, 4 or 6 fails, stop and rethink before Phase 1. The 90-second and 1.2 GB figures in test 12 are our own targets.
