@@ -143,6 +143,28 @@ select t.throws($$update phase0_token set username='z'$$,'Signed-in users cannot
 reset role; set role anon;
 select t.throws($$select * from phase0_token$$,'Anonymous visitors cannot read the Phase 0 token');
 reset role; delete from phase0_token;
+-- Media library (migration 0008)
+insert into media_assets(id,organization_id,purpose,media_type,storage_key,mime,bytes,sha256,status,width,height) values
+  ('f0000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000001','library','image','k/1','image/jpeg',10,'s1','ready',1000,1000),
+  ('f0000000-0000-0000-0000-000000000002','a0000000-0000-0000-0000-000000000001','library','video','k/2','video/mp4',10,'s2','ready',720,1280),
+  ('f0000000-0000-0000-0000-000000000003','a0000000-0000-0000-0000-000000000002','library','image','k/3','image/jpeg',10,'s3','ready',1000,1000),
+  ('f0000000-0000-0000-0000-000000000004','b0000000-0000-0000-0000-000000000001','library','image','k/4','image/jpeg',10,'s4','ready',1000,1000);
+insert into private.media_blobs(asset_id,organization_id,data) values ('f0000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000001','\x00');
+select t.item('a0000000-0000-0000-0000-000000000001', now()+interval '4 day') as m1 \gset
+set role authenticated; set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
+select t.throws($$select * from private.media_blobs$$,'Signed-in users cannot read stored files directly');
+select t.throws($$insert into private.media_blobs(asset_id,organization_id,data) values ('f0000000-0000-0000-0000-000000000002','a0000000-0000-0000-0000-000000000001','\x01')$$,'Signed-in users cannot write stored files');
+select t.throws($$update media_assets set status='ready'$$,'Signed-in users cannot change media records directly');
+select t.throws(format($$select public.set_content_media(%L, 1, '{f0000000-0000-0000-0000-000000000003}')$$, :'m1'),'Another business''s file cannot be put in a post');
+select t.throws(format($$select public.set_content_media(%L, 1, '{f0000000-0000-0000-0000-000000000002}')$$, :'m1'),'A video cannot go in a photo post');
+select t.throws(format($$select public.set_content_media(%L, 1, '{f0000000-0000-0000-0000-000000000001,f0000000-0000-0000-0000-000000000001}')$$, :'m1'),'The same file twice is refused');
+select t.throws(format($$select public.set_content_media(%L, 7, '{f0000000-0000-0000-0000-000000000001}')$$, :'m1'),'A stale edit is refused');
+select public.set_content_media(:'m1', 1, '{f0000000-0000-0000-0000-000000000001}') as mv \gset
+select t.ok(:mv = 2 and (select current_version = 2 and approved_version is null from content_items where id = :'m1') and (select count(*) = 1 from content_assets where content_item_id = :'m1' and version = 2),'Changing media makes a new version and withdraws approval');
+set request.jwt.claim.sub='00000000-0000-0000-0000-000000000002';
+select t.throws(format($$select public.set_content_media(%L, 2, '{}')$$, :'m1'),'Another agency cannot change the media of this post');
+select t.ok(not exists (select 1 from media_assets where organization_id::text like 'a0000000%') and exists (select 1 from media_assets where id = 'f0000000-0000-0000-0000-000000000004'),'Another agency sees only its own files');
+reset role; delete from content_items where id = :'m1'; delete from media_assets where id::text like 'f0000000-%';
 -- set-up for the parallel test in run.sh
 delete from spend_budgets; delete from usage_ledger; update usage_allowances set used=0,reserved=0,limit_qty=5;
 \echo

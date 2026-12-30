@@ -16,6 +16,13 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown)
   try { return await raw(path, method, body, await getToken()); }
   catch (e) { if (e instanceof ApiError && e.status === 401) { await auth.signOut(); } throw e; }
 }
+/** Sends one file as it is (not wrapped in JSON). */
+export async function upload<T = any>(path: string, file: File): Promise<T> {
+  const token = await getToken(); let r: Response;
+  try { r = await fetch('/api' + path, { method: 'POST', headers: { 'content-type': 'application/octet-stream', ...(token && { authorization: 'Bearer ' + token }) }, body: file }); }
+  catch { throw new ApiError(0, w.common.offline); }
+  const j = await r.json().catch(() => ({})); if (r.status === 401) await auth.signOut(); if (!r.ok) throw new ApiError(r.status, j.message ?? w.common.offline, j.fields); return j;
+}
 export let recovering = false;
 export async function init() {
   const c = await raw('/config'); mode = c.mode;

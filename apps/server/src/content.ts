@@ -3,7 +3,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Db } from './db.ts';
-import { Problem } from './app.ts';
+import { Problem } from './app.ts'; import type { Config } from './config.ts'; import { linkKey, mediaLink } from './media.ts';
 
 export const REASONS = ['design_style', 'unnatural', 'wrong_product', 'poor_caption', 'wrong_audience', 'incorrect_information', 'repetitive', 'wrong_time', 'other'] as const;
 const uid = z.uuid(), when = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Please choose a date and time.');
@@ -19,7 +19,8 @@ const SELECT = `select c.id, c.organization_id, c.format, c.status, c.scheduled_
     v.hook, v.caption, v.cta, v.hashtags, o.timezone from content_items c
   join content_versions v on v.content_item_id = c.id and v.version = c.current_version join organizations o on o.id = c.organization_id`;
 
-export async function contentRoutes(s: FastifyInstance, db: Db) {
+export async function contentRoutes(s: FastifyInstance, db: Db, cfg: Config, env: Record<string, string | undefined>) {
+  const key = linkKey(env, cfg);
   const user = <T>(r: FastifyRequest, fn: Parameters<typeof db.asUser<T>>[1]) => db.asUser<T>(r.session.userId, fn);
   const gone = () => new Problem(404, 'We could not find that, or you do not have access to it.');
 
@@ -35,7 +36,18 @@ export async function contentRoutes(s: FastifyInstance, db: Db) {
     return user(r, async q => (await q(`select create_draft($1, $2, $3, $4, $5, $6, ${b.when ? LOCAL('$7::text', '$1') : '$7::timestamptz'}, $8) id`, [id, b.format, b.hook, b.caption, b.cta, b.hashtags, b.when, b.submit]))[0]); });
   s.get('/api/content/:id', async r => { const { id } = z.object({ id: uid }).parse(r.params);
     return user(r, async q => { const [c] = await q(`${SELECT} where c.id = $1`, [id]); if (!c) throw gone();
-      const history = await q(`select action, reason, note, created_at from content_feedback where content_item_id = $1 order by created_at desc limit 20`, [id]); return { ...c, history }; }); });
+      const history = await q(`select action, reason, note, created_at from content_feedback where content_item_id = $1 order by created_at desc limit 20`, [id]),
+        media = (await q(`select m.id, m.media_type, m.width, m.height from content_assets ca join media_assets m on m.id = ca.asset_id where ca.content_item_id = $1 and ca.version = $2 and ca.role = 'source' order by ca.position`, [id, c.current_version]))
+          .map(m => ({ ...m, url: mediaLink(key, '', m.id, 900) }));
+      return { ...c, history, media }; }); });
+  // Choose the pictures or videos for a post. Changing them is a change to the post: new version, approval withdrawn.
+  s.put('/api/content/:id/media', async r => { const { id } = z.object({ id: uid }).parse(r.params), b = z.object({ expected: z.number().int().positive(), assets: z.array(uid).max(10) }).parse(r.body);
+    return user(r, async q => { const [c] = await q('select format from content_items where id = $1', [id]); if (!c) throw gone();
+      const rows = await q('select id, media_type, width, height from media_assets where id = any($1::uuid[])', [b.assets]);
+      for (const m of rows) { const ratio = m.width / m.height;   // Instagram refuses feed photos outside 4:5 to 1.91:1, and stories/reels wider than 1.91:1
+        if (c.format === 'story' ? ratio > 1.91 : c.format === 'reel' ? ratio > 1.91 : (m.media_type === 'image' && (ratio < 0.8 || ratio > 1.91)))
+          throw new Problem(400, c.format === 'image' || c.format === 'carousel' ? 'Instagram feed photos must be between tall (4:5) and wide (1.91 to 1). Please choose another photo, or crop this one before adding it.' : 'This shape is too wide for Instagram. Please choose a tall or square one.'); }
+      return (await q('select set_content_media($1, $2, $3::uuid[]) version', [id, b.expected, b.assets]))[0]; }); });
   s.put('/api/content/:id', async r => { const { id } = z.object({ id: uid }).parse(r.params), b = edit.parse(r.body);
     if (!hasText(b)) throw new Problem(400, 'Please write something for the post first.');
     return user(r, async q => (await q('select save_content_version($1, $2, $3, $4, $5, $6, null) version', [id, b.expected, b.hook, b.caption, b.cta, b.hashtags]))[0]); });

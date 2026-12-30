@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'; import { Link, useNavigate } from 'react-router-dom';
-import { api } from './api.ts'; import { Field, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts';
+import { api } from './api.ts'; import { Attach } from './Media.tsx'; import { Field, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts';
 const TONE: Record<string, 'good' | 'warn' | 'bad' | 'plain'> = { approved: 'good', scheduled: 'good', published: 'good', pending_approval: 'warn', needs_review: 'warn', failed: 'bad', rejected: 'bad' };
 const fmt = (iso: string | null, tz: string) => iso ? new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: tz }).format(new Date(iso)) : w.content.noTime;
 /** "YYYY-MM-DDTHH:mm" in the business's own time zone, for a date-time box. */
@@ -39,6 +39,7 @@ function Review({ id, cid }: { id: string; cid: string }) {
       {c.hook && <p className="text-lg font-bold break-words">{c.hook}</p>}{c.caption && <p className="break-words whitespace-pre-wrap">{c.caption}</p>}{c.cta && <p className="break-words"><b>{t.cta}</b> {c.cta}</p>}
       {c.hashtags.length > 0 && <p className="break-words text-brand">{c.hashtags.map((h: string) => '#' + h).join(' ')}</p>}{!c.hook && !c.caption && <p className="text-quiet">{t.empty}</p>}
       {c.status === 'approved' && !c.social_account_id && <p className="rounded-lg bg-brand-soft px-3 py-2">{t.approved}</p>}</article>
+    <Attach id={id} c={c} reload={reload} editable={live && mode === 'view'} />
     <Problem error={a.error} />
     {mode === 'view' && ['draft', 'pending_approval'].includes(c.status) && !c.social_account_id && <p className="max-w-2xl rounded-lg bg-brand-soft px-4 py-3">{t.approveNote}</p>}
     {mode === 'view' && <div className="flex max-w-2xl flex-wrap gap-3">

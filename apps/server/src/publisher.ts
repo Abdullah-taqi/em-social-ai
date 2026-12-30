@@ -11,7 +11,7 @@ export function makePublisher(o: { db: Db; env: Record<string, string | undefine
   const ring = keyRingFromEnv(o.env), haveMeta = ['META_APP_ID', 'META_APP_SECRET', 'META_LOGIN_CONFIG_ID', 'META_REDIRECT_URI', 'META_GRAPH_VERSION'].every(k => o.env[k]?.trim());
   const enabled = !!ring && haveMeta, log = o.log ?? (() => {});
   const ig = enabled ? makeClient(configFromEnv(o.env), { fetchImpl: o.fetchImpl ?? fetch, sleep: o.sleep ?? (ms => new Promise(r => setTimeout(r, ms))) }) : null;
-  const mediaUrl: MediaUrl = o.mediaUrl ?? (async () => { throw new Stop('needs_review', 'storage_unavailable'); });
+  const mediaUrl: MediaUrl = async a => { try { if (!o.mediaUrl) throw new Error('no storage'); return await o.mediaUrl(a); } catch { throw new Stop('needs_review', 'storage_unavailable'); } };
   const svc = o.db.asService;
 
   const token = async (connectionId: string) => { const [c] = await svc(q => q<any>('select ciphertext, nonce, key_version from private.connection_credentials where connection_id = $1', [connectionId]));
