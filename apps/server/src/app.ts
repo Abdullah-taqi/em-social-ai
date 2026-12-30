@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import helmet from '@fastify/helmet'; import rateLimit from '@fastify/rate-limit'; import fastifyStatic from '@fastify/static';
 import { createHash, randomBytes } from 'node:crypto'; import { existsSync } from 'node:fs'; import { fileURLToPath } from 'node:url';
 import { z, ZodError } from 'zod';
-import { makeAuth, type Session } from './auth.ts'; import type { Config } from './config.ts'; import type { Db } from './db.ts'; import { adminRoutes } from './admin.ts'; import { dbTokenStore, phase0Routes } from './phase0.ts';
+import { makeAuth, type Session } from './auth.ts'; import type { Config } from './config.ts'; import type { Db } from './db.ts'; import { adminRoutes } from './admin.ts'; import { dbTokenStore, phase0Routes } from './phase0.ts'; import { contentRoutes } from './content.ts';
 
 declare module 'fastify' { interface FastifyRequest { session: Session } }
 export class Problem extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
@@ -16,7 +16,10 @@ const edit = z.object({ name: text(120), products_summary: text(500), descriptio
 const FRIENDLY: [string, number, string][] = [
   ['not found', 404, 'We could not find that, or you do not have access to it.'], ['paused by agency', 403, 'Your agency paused posting for this business. Please ask them to resume it.'],
   ['invitation expired', 410, 'This invitation has expired or was already used. Ask for a new one.'], ['invitation other email', 403, 'This invitation was sent to a different email address. Sign in with that address.'],
-  ['suspended', 403, 'Your account is on hold. Please contact support.'], ['forbidden', 403, 'Your account is on hold. Please contact support.'], ['invalid timezone', 400, 'Please choose a time zone from the list.']];
+  ['suspended', 403, 'Your account is on hold. Please contact support.'], ['forbidden', 403, 'Your account is on hold. Please contact support.'], ['invalid timezone', 400, 'Please choose a time zone from the list.'],
+  ['edited elsewhere', 409, 'This post was changed by someone else. Please open it again to see the latest.'], ['already publishing', 409, 'This post is already being posted, so it can no longer be changed.'],
+  ['time must be in the future', 400, 'Please choose a time in the future.'], ['caption too long', 400, 'A caption can have up to 2,200 characters.'], ['too many hashtags', 400, 'Please use up to 30 hashtags.'],
+  ['items and versions must match', 400, 'We could not understand that request.'], ['invalid format', 400, 'Please choose what kind of post this is.']];
 
 export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; rateLimit?: number } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ? { redact: ['req.headers.authorization'], serializers: { req: (r: FastifyRequest) => ({ method: r.method, url: r.url.replace(/([?&](?:code|state|access_token)=)[^&]*/g, '$1[removed]'), host: r.headers.host, remoteAddress: r.ip, remotePort: r.socket?.remotePort }) } } : false, trustProxy: cfg.production ? (_address: string, hop: number) => hop < 1 : false, bodyLimit: 200_000 });
@@ -88,6 +91,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
     s.post('/api/businesses/:id/access/:who/billing', async r => { const p = z.object({ id: z.uuid(), who: z.uuid() }).parse(r.params); return user(r, async q => (await q('select set_billing_access($1,$2,$3) allowed', [p.id, p.who, z.object({ allowed: z.boolean() }).parse(r.body).allowed]))[0]); });
     s.post('/api/invitations/accept', async r => { const { token } = z.object({ token: z.string().min(20).max(100) }).parse(r.body);
       return user(r, async q => { await q('select ensure_profile($1)', [r.session.name ?? null]); return (await q('select accept_invitation($1) id', [hash(token)]))[0]; }); });
+    await contentRoutes(s, db);
     await adminRoutes(s, cfg, db);
   });
   await phase0Routes(app, process.env, fetch, undefined, dbTokenStore(db));   // Phase 0 only: stays off unless PHASE0_KEY and the META_* settings are set

@@ -3,13 +3,12 @@ import { api, auth } from './api.ts'; import { day, Field, Loading, Problem, Tag
 type P = { id: string; refresh: () => void };
 export function Home({ id }: P) {
   const { data: b, error, reload } = useApi(`/businesses/${id}`), t = w.home; if (!b) return <Loading error={error} retry={reload} />;
-  const held = b.status !== 'active', paused = b.publishing_paused || b.workspace_paused;
+  const held = b.status !== 'active', paused = b.publishing_paused || b.workspace_paused, waiting = b.waiting > 0 && !paused;
   const steps: [string, boolean, string?][] = [[w.create.go.replace('Create my', 'Create your'), true], [w.nav.business + ': ' + t.details.toLowerCase(), !!b.description, `/b/${id}/business`], ['Connect Instagram', b.connected > 0], ['Add photos and videos', b.photos > 0], ['Approve your first week', false]];
-  return <><section className="grid gap-4 rounded-3xl bg-brand p-7 text-white sm:p-10"><h1 className="max-w-2xl sm:text-4xl">{held ? t.held : b.workspace_paused ? t.pausedAll : paused ? t.paused : !b.description ? t.details : `${b.name} ${t.ready}`}</h1><p className="max-w-xl">{held ? b.status_reason : paused ? t.pausedLine : !b.description ? t.detailsLine : t.connectLine}</p>
-    {!held && <Link className="btn justify-self-start border-0 text-brand" to={paused ? (b.workspace_paused ? '/all' : `/b/${id}/settings`) : `/b/${id}/business`}>{paused ? w.settings.resume : b.description ? w.business.title : t.details}</Link>}</section>
+  return <><section className="grid gap-4 rounded-3xl bg-brand p-7 text-white sm:p-10"><h1 className="max-w-2xl sm:text-4xl">{held ? t.held : b.workspace_paused ? t.pausedAll : paused ? t.paused : waiting ? `${b.waiting} ${b.waiting === 1 ? t.waitingOne : t.waitingMany}` : !b.description ? t.details : `${b.name} ${t.ready}`}</h1><p className="max-w-xl">{held ? b.status_reason : paused ? t.pausedLine : waiting ? t.waitingLine : !b.description ? t.detailsLine : t.connectLine}</p>
+    {!held && <Link className="btn justify-self-start border-0 text-brand" to={paused ? (b.workspace_paused ? '/all' : `/b/${id}/settings`) : waiting ? `/b/${id}/content` : `/b/${id}/business`}>{paused ? w.settings.resume : waiting ? t.reviewPosts : b.description ? w.business.title : t.details}</Link>}</section>
     <section className="card"><h2>{t.steps}</h2><ol className="mt-3 divide-y divide-line">{steps.map(([s, ok, to]) => <li key={s} className="flex min-h-12 items-center justify-between gap-3 py-2"><span className={ok ? 'text-quiet' : 'font-semibold'}>{to && !ok ? <Link className="link" to={to}>{s}</Link> : s}</span>{ok ? <Tag tone="good">{t.done}</Tag> : !to && <Tag>{t.soon}</Tag>}</li>)}</ol></section></>;
 }
-export const Empty = ({ of }: { of: 'content' | 'calendar' }) => <><h1>{w[of].title}</h1><div className="card max-w-xl"><h2>{w[of].empty}</h2><p className="mt-2 text-quiet">{w[of].line}</p></div></>;
 export function Business({ id, refresh }: P) {
   const { data: b, error, reload } = useApi(`/businesses/${id}`), a = useAction(), [saved, setSaved] = useState(false), t = w.business; if (!b) return <Loading error={error} retry={reload} />;
   const zones = [...new Set([b.timezone, 'Asia/Kolkata', ...Intl.supportedValuesOf('timeZone')])];

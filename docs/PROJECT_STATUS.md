@@ -33,6 +33,12 @@
 4. Logo concepts for the owner to choose from.
 5. Test on ordinary phones.
 
+## Build order change (owner decision, 30 December 2026)
+The owner asked to keep building while the Phase 0 token checks run. Agreed: screens and server code that do not need Instagram are built first. Instagram connect and publishing (Phase 2) wait for the 24-hour token check; no outside customer connects before the 7-day check and the other must-pass tests. `CLAUDE.md` rule 2 was updated to say so.
+
+### Built under this decision
+- **Weekly approval flow (CAL-1, CAL-2, CAL-3; UX-1, UX-3, UX-5).** Migration `0005_content_drafts.sql` (create, send for approval, delete drafts); server routes in `apps/server/src/content.ts`; screens Content (waiting list, choose several and approve, write a post, review, change words, change time, do not use, history) and Calendar (week and month). Approval covers exactly the version the person saw; editing withdraws approval; moving the time keeps it; times are stored in UTC and shown in the business's time zone. Nothing is published: an approved post with no connected Instagram account stays "Approved" (the screen says so). Tests: 6 new API tests (PGlite), 8 new database rule checks (other agencies cannot read, write, approve, change or delete). Checked at phone width (390 px). Not built yet: filters by account and type (CAL-2), email and browser notifications, pause from the calendar, "create a new plan" (needs AI).
+
 ## Phase 0, still open
 
 The live Instagram tests in `TESTING.md` have not been run. **Phase 2 cannot start without them.** The Meta app and login configuration exist. On 30 Dec 2026 the owner added **@puritanical.in** as an Instagram Tester and accepted the invitation (shown accepted in Meta). It is the real Puritanical Healthcare account, so the owner agreed: **read-only checks only; nothing is posted without a separate go-ahead.**

@@ -117,6 +117,24 @@ select t.ok((select used_micros=33600 and reserved_micros=0 from spend_budgets),
 update platform_settings set paid_ai_paused=true;
 select t.ok(t.res('k9')='paused','Global AI off-switch works');
 update platform_settings set paid_ai_paused=false;
+-- Hand-written posts (migration 0005)
+set role authenticated; set request.jwt.claim.sub='00000000-0000-0000-0000-000000000002';
+select t.throws($$select public.create_draft('a0000000-0000-0000-0000-000000000001','image','h','c','','{}',null,false)$$,'Another agency cannot write a post into this business');
+select t.ok(public.submit_content(:'a1_item') = false and public.delete_draft(:'a1_item') = false,'Another agency cannot submit or delete these posts');
+set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
+select t.throws($$select public.create_draft('a0000000-0000-0000-0000-000000000001','video','h','c','','{}',null,false)$$,'An unknown post type is refused');
+select t.throws($$select public.create_draft('a0000000-0000-0000-0000-000000000001','image','h',repeat('x',2201),'','{}',null,false)$$,'A caption over 2,200 characters is refused');
+select t.throws($$select public.create_draft('a0000000-0000-0000-0000-000000000001','image','h','c','','{}',now() - interval '1 hour',false)$$,'A post in the past is refused');
+select public.create_draft('a0000000-0000-0000-0000-000000000001','image','h','c','','{}',null,false) as d1 \gset
+select t.ok((select status = 'draft' and current_version = 1 and approved_version is null from content_items where id = :'d1'),'A new hand-written post starts as a draft');
+select t.ok(public.submit_content(:'d1') and not public.submit_content(:'d1'),'A draft can be sent for approval once');
+reset role; update content_items set status = 'draft' where id = :'d1'; set role authenticated; set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
+select t.ok(public.delete_draft(:'d1'),'A draft can be deleted');
+select t.ok(not exists (select 1 from content_versions where content_item_id = :'d1'),'Its versions go with it');
+reset role; select t.item('a0000000-0000-0000-0000-000000000001', now()+interval '3 day') as w1 \gset
+set role authenticated; set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
+select t.ok(public.delete_draft(:'w1') = false,'A post waiting for approval cannot be deleted');
+reset role;
 select t.ok((select bool_and(rowsecurity) from pg_tables where schemaname in ('public','private')),'Every table has row level security on');
 insert into phase0_token(id,account_id,username,ciphertext) values (1,'1','x','y');
 set role authenticated; set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';

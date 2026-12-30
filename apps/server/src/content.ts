@@ -1,0 +1,54 @@
+// Posts and the approval flow. Every change goes through a database function that checks access, versions and status.
+// Times: the browser sends the business's own local time ("2027-01-05T10:30"); the server turns it into UTC using the business time zone (CAL-3).
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import type { Db } from './db.ts';
+import { Problem } from './app.ts';
+
+export const REASONS = ['design_style', 'unnatural', 'wrong_product', 'poor_caption', 'wrong_audience', 'incorrect_information', 'repetitive', 'wrong_time', 'other'] as const;
+const uid = z.uuid(), when = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Please choose a date and time.');
+const words = z.object({
+  hook: z.string().trim().max(200).default(''), caption: z.string().trim().max(2200).default(''), cta: z.string().trim().max(200).default(''),
+  hashtags: z.string().max(1000).default('').transform(s => [...new Set(s.split(/[\s,]+/).map(h => h.replace(/^#+/, '')).filter(Boolean))]),   // "#a, b" -> ["a","b"]
+});
+const hasText = (b: { hook: string; caption: string }) => b.hook.length + b.caption.length > 0;
+const create = words.extend({ format: z.enum(['image', 'carousel', 'reel', 'story']), when: when.nullable().default(null), submit: z.boolean().default(false) });
+const edit = words.extend({ expected: z.number().int().positive() });
+const LOCAL = (p: string, org: string) => `((${p})::timestamp at time zone (select timezone from organizations where id = ${org}))`;
+const SELECT = `select c.id, c.organization_id, c.format, c.status, c.scheduled_at, c.current_version, c.approved_version, c.attention_reason, c.social_account_id,
+    v.hook, v.caption, v.cta, v.hashtags, o.timezone from content_items c
+  join content_versions v on v.content_item_id = c.id and v.version = c.current_version join organizations o on o.id = c.organization_id`;
+
+export async function contentRoutes(s: FastifyInstance, db: Db) {
+  const user = <T>(r: FastifyRequest, fn: Parameters<typeof db.asUser<T>>[1]) => db.asUser<T>(r.session.userId, fn);
+  const gone = () => new Problem(404, 'We could not find that, or you do not have access to it.');
+
+  s.get('/api/businesses/:id/content', async r => { const { id } = z.object({ id: uid }).parse(r.params), { filter } = z.object({ filter: z.enum(['waiting', 'all']).default('waiting') }).parse(r.query);
+    return user(r, async q => { if (!(await q('select 1 from organizations where id = $1', [id])).length) throw gone();
+      return q(`${SELECT} where c.organization_id = $1 ${filter === 'waiting' ? `and c.status = 'pending_approval'` : ''} order by coalesce(c.scheduled_at, c.created_at), c.created_at limit 200`, [id]); }); });
+  // Week or month grid: first day (business-local) and number of days
+  s.get('/api/businesses/:id/calendar', async r => { const { id } = z.object({ id: uid }).parse(r.params), p = z.object({ start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), days: z.coerce.number().int().min(1).max(42) }).parse(r.query);
+    return user(r, async q => { if (!(await q('select 1 from organizations where id = $1', [id])).length) throw gone();
+      return q(`${SELECT} where c.organization_id = $1 and c.status <> 'rejected' and c.scheduled_at >= ${LOCAL('$2::date', '$1')} and c.scheduled_at < ${LOCAL(`$2::date + $3::int`, '$1')} order by c.scheduled_at`, [id, p.start, p.days]); }); });
+  s.post('/api/businesses/:id/content', async r => { const { id } = z.object({ id: uid }).parse(r.params), b = create.parse(r.body);
+    if (!hasText(b)) throw new Problem(400, 'Please write something for the post first.');
+    return user(r, async q => (await q(`select create_draft($1, $2, $3, $4, $5, $6, ${b.when ? LOCAL('$7::text', '$1') : '$7::timestamptz'}, $8) id`, [id, b.format, b.hook, b.caption, b.cta, b.hashtags, b.when, b.submit]))[0]); });
+  s.get('/api/content/:id', async r => { const { id } = z.object({ id: uid }).parse(r.params);
+    return user(r, async q => { const [c] = await q(`${SELECT} where c.id = $1`, [id]); if (!c) throw gone();
+      const history = await q(`select action, reason, note, created_at from content_feedback where content_item_id = $1 order by created_at desc limit 20`, [id]); return { ...c, history }; }); });
+  s.put('/api/content/:id', async r => { const { id } = z.object({ id: uid }).parse(r.params), b = edit.parse(r.body);
+    if (!hasText(b)) throw new Problem(400, 'Please write something for the post first.');
+    return user(r, async q => (await q('select save_content_version($1, $2, $3, $4, $5, $6, null) version', [id, b.expected, b.hook, b.caption, b.cta, b.hashtags]))[0]); });
+  // Approves exactly the version each person was shown. A post that changed meanwhile is skipped and counted.
+  s.post('/api/content/approve', async r => { const { items } = z.object({ items: z.array(z.object({ id: uid, version: z.number().int().positive() })).min(1).max(50) }).parse(r.body);
+    return user(r, async q => { const rows = await q('select approve_content($1::uuid[], $2::int[]) id', [items.map(i => i.id), items.map(i => i.version)]); return { approved: rows.map(x => x.id), skipped: items.length - rows.length }; }); });
+  s.post('/api/content/:id/reject', async r => { const { id } = z.object({ id: uid }).parse(r.params), b = z.object({ reason: z.enum(REASONS).nullable().default(null), note: z.string().trim().max(500).default('') }).parse(r.body);
+    return user(r, async q => { if (!(await q('select reject_content($1, $2, $3) ok', [id, b.reason, b.note || null]))[0].ok) throw gone(); return { rejected: true }; }); });
+  s.post('/api/content/:id/reschedule', async r => { const { id } = z.object({ id: uid }).parse(r.params), { when: t } = z.object({ when }).parse(r.body);
+    return user(r, async q => { const [c] = await q('select organization_id from content_items where id = $1', [id]); if (!c) throw gone();
+      return (await q(`select reschedule_content($1, ${LOCAL('$2::text', '$3')}) status`, [id, t, c.organization_id]))[0]; }); });
+  s.post('/api/content/:id/submit', async r => { const { id } = z.object({ id: uid }).parse(r.params);
+    return user(r, async q => { if (!(await q('select submit_content($1) ok', [id]))[0].ok) throw new Problem(409, 'This post is not a draft any more.'); return { submitted: true }; }); });
+  s.delete('/api/content/:id', async r => { const { id } = z.object({ id: uid }).parse(r.params);
+    return user(r, async q => { if (!(await q('select delete_draft($1) ok', [id]))[0].ok) throw new Problem(409, 'Only drafts and unused posts can be deleted.'); return { deleted: true }; }); });
+}
