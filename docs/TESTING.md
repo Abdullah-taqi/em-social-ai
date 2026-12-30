@@ -58,7 +58,7 @@ npm run phase0 -- audio --query acoustic
 | 8 | AI label visible on the labelled post | Yes | |
 | 9 | Insights for each format, checked after 48 hours; do whole carousels return any? | No, but shapes ANA-1 | |
 | 10 | Audio search works, and a track can be attached to a Reel | No, decides AUD-3 | |
-| 11 | **A shop owner with no business portfolio connects alone.** Time it and note each point of confusion | Yes, or agree a remedy | |
+| 11 | **A shop owner with no business portfolio connects alone.** Time it and note each point of confusion. Use `CUSTOMER_CONNECT_GUIDE.md` and its sheet | Yes, or agree a remedy | |
 | 12 | `phase0/reel-benchmark.sh` on Render Standard: under 90 seconds, under 1.2 GB | Yes | |
 | 13 | A signed R2 link works as the media address | Yes | |
 
