@@ -22,6 +22,7 @@ function List({ id }: { id: string }) {
     setNote(`${r.approved.length} ${t.approvedN}${r.skipped ? `, ${r.skipped} ${t.changedN}` : ''}`); setPicked([]); reload(); });
   return <><div className="flex flex-wrap items-center justify-between gap-3"><h1>{t.title}</h1><Link className="btn btn-main" to={`/b/${id}/content/new`}>{t.write}</Link></div>
     <div className="flex gap-2" role="tablist">{(['waiting', 'all'] as const).map(k => <button key={k} role="tab" aria-selected={filter === k} className={`btn ${filter === k ? 'btn-main' : ''}`} onClick={() => { setFilter(k); setPicked([]); setNote(''); }}>{k === 'waiting' ? t.waitingTab : t.allTab}</button>)}</div>
+    {data.some(c => c.status === 'pending_approval' && !c.social_account_id) && <p className="rounded-lg bg-brand-soft px-4 py-3">{t.approveNote}</p>}
     {note && <p role="status" className="rounded-lg bg-brand-soft px-4 py-3 font-semibold">{note}</p>}<Problem error={a.error} />
     {!data.length ? <div className="card max-w-xl"><h2>{filter === 'waiting' ? t.empty : t.emptyAll}</h2><p className="mt-2 text-quiet">{t.line}</p></div> : <div className="grid gap-4 md:grid-cols-2">{data.map(c => <Card key={c.id} c={c} tz={tz} to={`/b/${id}/content/${c.id}`}
       extra={c.status === 'pending_approval' && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5 accent-brand" checked={picked.includes(c.id)} onChange={e => setPicked(p => e.target.checked ? [...p, c.id] : p.filter(x => x !== c.id))} />{w.content.pick}</label>} />)}</div>}
@@ -39,6 +40,7 @@ function Review({ id, cid }: { id: string; cid: string }) {
       {c.hashtags.length > 0 && <p className="break-words text-brand">{c.hashtags.map((h: string) => '#' + h).join(' ')}</p>}{!c.hook && !c.caption && <p className="text-quiet">{t.empty}</p>}
       {c.status === 'approved' && !c.social_account_id && <p className="rounded-lg bg-brand-soft px-3 py-2">{t.approved}</p>}</article>
     <Problem error={a.error} />
+    {mode === 'view' && ['draft', 'pending_approval'].includes(c.status) && !c.social_account_id && <p className="max-w-2xl rounded-lg bg-brand-soft px-4 py-3">{t.approveNote}</p>}
     {mode === 'view' && <div className="flex max-w-2xl flex-wrap gap-3">
       {c.status === 'draft' && <button className="btn btn-main" disabled={a.busy} onClick={() => post(`/content/${cid}/submit`)}>{t.send}</button>}
       {c.status === 'pending_approval' && <button className="btn btn-main" disabled={a.busy} onClick={() => a.run(() => api('/content/approve', 'POST', { items: [{ id: cid, version: c.current_version }] })).then(ok => ok && done())}>{t.approve}</button>}
