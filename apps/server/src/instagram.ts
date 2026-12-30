@@ -33,11 +33,14 @@ export async function instagramRoutes(app: FastifyInstance, cfg: Config, db: Db,
       const { client_business_id } = await ig.businessId(t), id = randomUUID(), sealed = sealToken(t, id, ring);
       const result = await db.asService(async x => {
         const owned = await x<{ id: string; organization_id: string; external_id: string }>(`select id, organization_id, external_id from social_accounts where platform = 'instagram' and status <> 'disconnected' and external_id = any($1)`, [accounts.map(i => i.id)]);
-        if (owned.some(o => o.organization_id !== org)) return 'taken';   // never moved from another business silently
+        // Meta may hand over every account the person ever shared with the app. Accounts that belong to another business are left where they are, never moved;
+        // only the rest are connected here. If nothing is left, say so.
+        const mine = accounts.filter(i => !owned.some(o => o.external_id === i.id && o.organization_id !== org));
+        if (!mine.length) return 'taken';
         await x(`insert into social_connections(id, organization_id, external_business_id, permissions, token_expires_at, last_checked_at) values ($1, $2, $3, $4, $5, now())`,
           [id, org, client_business_id ?? null, granted, Number.isFinite(Number(expires_in)) && Number(expires_in) > 0 ? new Date(Date.now() + Number(expires_in) * 1000) : null]);
         await x('insert into private.connection_credentials(connection_id, ciphertext, nonce, key_version) values ($1, $2, $3, $4)', [id, sealed.ciphertext, sealed.nonce, sealed.key_version]);
-        for (const a of accounts) {
+        for (const a of mine) {
           const have = owned.find(o => o.external_id === a.id);
           if (have) await x(`update social_accounts set connection_id = $2, status = 'connected', username = $3 where id = $1`, [have.id, id, a.username]);
           else await x('insert into social_accounts(organization_id, connection_id, external_id, username) values ($1, $2, $3, $4)', [org, id, a.id, a.username]);
@@ -65,7 +68,7 @@ export async function instagramRoutes(app: FastifyInstance, cfg: Config, db: Db,
       return user(r, async q => { if (!(await q('select 1 from organizations where id = $1', [id])).length) throw gone();
         const accounts = await q(`select a.id, a.username, a.status, a.publishing_paused, c.status as connection_status from social_accounts a join social_connections c on c.id = a.connection_id where a.organization_id = $1 and a.status <> 'disconnected' order by a.created_at`, [id]);
         return { available: instagramReady(env), accounts }; }); });
-    s.post('/api/businesses/:id/instagram/connect', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async r => { const { id } = z.object({ id: z.uuid() }).parse(r.params);
+    s.post('/api/businesses/:id/instagram/connect', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async r => { const { id } = z.object({ id: z.uuid() }).parse(r.params);
       if (!ig || !ring) throw new Problem(503, 'Connecting Instagram is not switched on yet. Please try again later.');
       await user(r, async q => { const [o] = await q(`select status from organizations where id = $1`, [id]); if (!o) throw gone(); if (o.status !== 'active') throw new Problem(403, 'This business is on hold, so it cannot connect Instagram right now.'); });
       const state = randomBytes(24).toString('base64url');

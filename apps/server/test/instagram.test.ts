@@ -47,6 +47,15 @@ test('an Instagram account already used by another business is never moved', asy
   assert.equal((await call('owner', 'GET', `/api/businesses/${a}/instagram`)).body.accounts.length, 1, 'the first business is untouched');
   assert.match((await back(await connect('owner', b))).headers.location as string, /instagram=taken$/, 'also refused inside the same agency');
 });
+test('when Meta returns several accounts, the ones owned by another business are skipped and the free one is connected', async () => {
+  const c = (await call('owner', 'POST', '/api/businesses', biz('C'))).body.id;
+  accounts = [{ id: '17', username: 'shop.one' }, { id: '18', username: 'shop.two' }];   // 17 already belongs to the first business
+  assert.match((await back(await connect('owner', c))).headers.location as string, /instagram=connected$/);
+  assert.deepEqual((await call('owner', 'GET', `/api/businesses/${c}/instagram`)).body.accounts.map((x: any) => x.username), ['shop.two']);
+  assert.deepEqual((await call('owner', 'GET', `/api/businesses/${a}/instagram`)).body.accounts.map((x: any) => x.username), ['shop.one'], 'the first business keeps its account');
+  const cAcc = (await call('owner', 'GET', `/api/businesses/${c}/instagram`)).body.accounts[0].id; assert.equal((await call('owner', 'POST', `/api/instagram/accounts/${cAcc}/disconnect`)).status, 200);   // leave nothing behind for the next test
+  accounts = [{ id: '17', username: 'shop.one' }];
+});
 test('reconnect keeps the same account and replaces the old authorisation', async () => {
   const [{ id: before }] = await db.asService(q => q<any>(`select id from social_accounts where organization_id = $1`, [a]));
   assert.match((await back(await connect('owner', a))).headers.location as string, /instagram=connected$/);
