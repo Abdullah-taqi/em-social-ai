@@ -72,7 +72,8 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
         (select publishing_paused from workspaces w where w.id = organizations.workspace_id) as workspace_paused,
         (select count(*)::int from social_accounts a where a.organization_id = organizations.id and a.status = 'connected') as connected,
         (select count(*)::int from media_assets a where a.organization_id = organizations.id and a.purpose = 'library') as photos,
-        (select count(*)::int from content_items c where c.organization_id = organizations.id and c.status = 'pending_approval') as waiting from organizations where id = $1`, [o, r.session.userId]);
+        (select count(*)::int from content_items c where c.organization_id = organizations.id and c.status = 'pending_approval') as waiting,
+        exists(select 1 from content_feedback f where f.organization_id = organizations.id and f.action = 'approved') as has_approved from organizations where id = $1`, [o, r.session.userId]);
       if (!b) throw new Problem(404, 'We could not find that, or you do not have access to it.');
       const [plan] = await q(`select p.name, s.status, s.price_paise::int, s.trial_ends_at from subscriptions s join plans p on p.id = s.plan_id where s.organization_id = $1`, [o]);
       return { ...b, plan: plan ?? null };

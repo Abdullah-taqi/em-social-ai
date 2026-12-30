@@ -22,9 +22,11 @@ test('a post is created from the business\'s local time, hashtags are tidied, an
 test('approval covers exactly the version that was shown; an edited post is skipped, then approved after review', async () => {
   const id = (await call('owner', 'POST', `/api/businesses/${biz}/content`, post({ when: future(4), submit: true }))).body.id;
   const edited = await call('owner', 'PUT', `/api/content/${id}`, { hook: 'Changed', caption: 'New words', cta: '', hashtags: '', expected: 1 }); assert.equal(edited.body.version, 2);
+  assert.equal((await call('owner', 'GET', `/api/businesses/${biz}`)).body.has_approved, false, 'nothing approved yet: the Home step stays open');
   const stale = await call('owner', 'POST', '/api/content/approve', { items: [{ id, version: 1 }] }); assert.deepEqual(stale.body, { approved: [], skipped: 1 });
   assert.equal((await call('owner', 'GET', `/api/content/${id}`)).body.status, 'pending_approval');
   const ok = await call('owner', 'POST', '/api/content/approve', { items: [{ id, version: 2 }] }); assert.deepEqual(ok.body, { approved: [id], skipped: 0 });
+  assert.equal((await call('owner', 'GET', `/api/businesses/${biz}`)).body.has_approved, true, 'the Home step is done after the first approval');
   const g = (await call('owner', 'GET', `/api/content/${id}`)).body; assert.equal(g.status, 'approved'); assert.equal(g.approved_version, 2); assert.ok(g.history.some((h: any) => h.action === 'approved'));
   const again = await call('owner', 'PUT', `/api/content/${id}`, { hook: 'x', caption: 'y', cta: '', hashtags: '', expected: 1 }); assert.equal(again.status, 409);   // someone else's older view
   assert.equal((await call('owner', 'PUT', `/api/content/${id}`, { hook: 'x', caption: 'y', cta: '', hashtags: '', expected: 2 })).body.version, 3);
