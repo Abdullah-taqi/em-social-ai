@@ -5,7 +5,7 @@ import { z, ZodError } from 'zod';
 import { mediaPublicRoutes, mediaRoutes } from './media.ts'; import { makeAuth, type Session } from './auth.ts'; import type { Config } from './config.ts'; import type { Db } from './db.ts'; import { adminRoutes } from './admin.ts'; import { dbTokenStore, phase0Routes } from './phase0.ts'; import { contentRoutes } from './content.ts'; import { instagramRoutes } from './instagram.ts'; import type { CallbackHandler } from './callbacks.ts';
 
 declare module 'fastify' { interface FastifyRequest { session: Session } }
-export class Problem extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
+export class Problem extends Error { status: number; code?: string; constructor(status: number, message: string, code?: string) { super(message); this.status = status; this.code = code; } }
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 const text = (max: number) => z.string().trim().min(1).max(max), id = z.object({ id: z.uuid() });
 export const GOALS = ['enquiries', 'awareness', 'followers', 'website', 'products', 'sales', 'local', 'wholesale', 'credibility', 'seasonal'] as const;
@@ -18,7 +18,7 @@ const FRIENDLY: [string, number, string][] = [
   ['invitation expired', 410, 'This invitation has expired or was already used. Ask for a new one.'], ['invitation other email', 403, 'This invitation was sent to a different email address. Sign in with that address.'],
   ['suspended', 403, 'Your account is on hold. Please contact support.'], ['forbidden', 403, 'Your account is on hold. Please contact support.'], ['invalid timezone', 400, 'Please choose a time zone from the list.'],
   ['edited elsewhere', 409, 'This post was changed by someone else. Please open it again to see the latest.'], ['already publishing', 409, 'This post is already being posted, so it can no longer be changed.'],
-  ['time must be in the future', 400, 'Please choose a time in the future.'], ['time too far', 400, 'Please choose a time within the next 90 days.'], ['caption too long', 400, 'A caption can have up to 2,200 characters.'], ['too many hashtags', 400, 'Please use up to 30 hashtags.'],
+  ['time must be in the future', 400, 'Please choose a time in the future.'], ['last admin', 409, 'This is the last administrator who can manage administrators, so this cannot be done. Invite another administrator first.'], ['time too far', 400, 'Please choose a time within the next 90 days.'], ['caption too long', 400, 'A caption can have up to 2,200 characters.'], ['too many hashtags', 400, 'Please use up to 30 hashtags.'],
   ['items and versions must match', 400, 'We could not understand that request.'], ['invalid format', 400, 'Please choose what kind of post this is.'], ['not approved', 409, 'Please approve this exact version of the post first. If it was changed, open it again and approve it.'], ['no account', 409, 'Connect an Instagram account in Settings first.'], ['posting paused', 403, 'Posting is paused or not available for this business right now. Check Settings.'], ['media not allowed', 400, 'Those pictures or videos do not fit this kind of post. A photo post takes one photo, a carousel two to ten photos, a Reel one video, and a Story one photo or video.']];
 
 export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; rateLimit?: number; env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; afterPostNow?: () => void } = {}): Promise<FastifyInstance> {
@@ -27,7 +27,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
   await app.register(helmet, { contentSecurityPolicy: { directives: { connectSrc: ["'self'", ...(cfg.supabaseUrl ? [cfg.supabaseUrl] : [])], imgSrc: ["'self'", 'data:', 'blob:'], upgradeInsecureRequests: cfg.production ? [] : null } }, referrerPolicy: { policy: 'no-referrer' } });
   await app.register(rateLimit, { max: opts.rateLimit ?? 300, timeWindow: '1 minute', errorResponseBuilder: () => new Problem(429, 'Too many requests. Please try again shortly.') });
   app.setErrorHandler((e: any, req, reply) => {
-    if (e instanceof Problem) return reply.status(e.status).send({ message: e.message });
+    if (e instanceof Problem) return reply.status(e.status).send({ message: e.message, ...(e.code ? { code: e.code } : {}) });
     if (e instanceof ZodError) return reply.status(400).send({ message: 'Please check the highlighted details and try again.', fields: [...new Set(e.issues.map(i => String(i.path[0])))] });
     const f = FRIENDLY.find(([k]) => e?.code === 'P0001' && e.message === k); if (f) return reply.status(f[1]).send({ message: f[2] });
     if (e.statusCode && e.statusCode < 500) return reply.status(e.statusCode).send({ message: 'We could not understand that request.' });
@@ -41,6 +41,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
     app.post('/api/local/signup', limit, async r => { const b = cred.parse(r.body), token = await auth.localSignUp(b.email, b.password, b.name); if (!token) throw new Problem(409, 'An account with this email already exists. Sign in instead.'); return { token }; });
     app.post('/api/local/signin', limit, async r => { const b = cred.parse(r.body), token = await auth.localSignIn(b.email, b.password); if (!token) throw new Problem(401, 'That email and password do not match.'); return { token }; });
   }
+  const twoStepOn = cfg.requireTwoStep ?? cfg.mode === 'supabase';
   const signedIn = (s: FastifyInstance) => s.addHook('preHandler', async (req: FastifyRequest) => {
     const t = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
     try { req.session = await auth.verify(t ?? ''); } catch { throw new Problem(401, 'Please sign in again.'); }
@@ -59,8 +60,8 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
           let [m] = await q(sql(true), [r.session.userId, r.session.name ?? null]);
           if (!m.profile) [m] = await q(sql(false), [r.session.userId]);   // only the very first time: the profile was just created
           if (m.status !== 'active') throw new Problem(403, 'Your account is on hold. Please contact support.'); return m; }),
-        db.asService(q => q('select 1 from platform_admins where user_id = $1', [r.session.userId]), true)]);
-      return { profile: mine.profile, businesses: mine.businesses, workspace: mine.workspace ?? null, isAdmin: a.length > 0 };
+        db.asService(q => q(`select 1 from platform_admins where user_id = $1 and status = 'active'`, [r.session.userId]), true)]);
+      return { profile: mine.profile, businesses: mine.businesses, workspace: mine.workspace ?? null, isAdmin: a.length > 0, adminReady: a.length > 0 && (!twoStepOn || r.session.twoStep) };
     });
     s.post('/api/businesses', async r => { const b = business.parse(r.body); return user(r, async q => (await q('select create_business($1,$2,$3,$4,$5,$6) id', [b.name, b.products, b.region, b.country, b.goal, b.timezone]))[0]); });
     s.get('/api/businesses', async r => user(r, q => q(`select o.id, o.name, o.status, o.publishing_paused, p.name as plan, sub.status as plan_status, sub.trial_ends_at,
@@ -103,7 +104,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
       return user(r, async q => { await q('select ensure_profile($1)', [r.session.name ?? null]); return (await q('select accept_invitation($1) id', [hash(token)]))[0]; }); });
     await contentRoutes(s, db, cfg, opts.env ?? process.env, opts.afterPostNow);
     await mediaRoutes(s, cfg, db, opts.env ?? process.env);
-    await adminRoutes(s, cfg, db);
+    await adminRoutes(s, cfg, db, auth, opts.rateLimit);
   });
   await mediaPublicRoutes(app, cfg, db, opts.env ?? process.env);
   const callbacks: CallbackHandler[] = [];

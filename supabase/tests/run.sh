@@ -3,7 +3,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; db="emsocial_test_$$"
 createdb "$db"; trap 'dropdb --if-exists "$db"' EXIT
-psql -q -X -v ON_ERROR_STOP=1 -d "$db" -f "$here/00_local_supabase_shim.sql" -f "$here/../migrations/0001_foundation.sql" -f "$here/../migrations/0002_security_and_rules.sql" -f "$here/../migrations/0003_accounts.sql" -f "$here/../migrations/0004_phase0_token.sql" -f "$here/../migrations/0005_content_drafts.sql" -f "$here/../migrations/0006_instagram_connect.sql" -f "$here/../migrations/0007_failed_posts.sql" -f "$here/../migrations/0008_media_library.sql" -f "$here/../migrations/0009_post_now.sql" -f "$here/../migrations/0010_schedule_post.sql"
+psql -q -X -v ON_ERROR_STOP=1 -d "$db" -f "$here/00_local_supabase_shim.sql" -f "$here/../migrations/0001_foundation.sql" -f "$here/../migrations/0002_security_and_rules.sql" -f "$here/../migrations/0003_accounts.sql" -f "$here/../migrations/0004_phase0_token.sql" -f "$here/../migrations/0005_content_drafts.sql" -f "$here/../migrations/0006_instagram_connect.sql" -f "$here/../migrations/0007_failed_posts.sql" -f "$here/../migrations/0008_media_library.sql" -f "$here/../migrations/0009_post_now.sql" -f "$here/../migrations/0010_schedule_post.sql" -f "$here/../migrations/0011_admin_management.sql"
 psql -q -X -d "$db" -f "$here/01_rules_test.sql" 2>&1 | grep -v '^ *$' | sed 's/.*NOTICE:  //' | grep -Ev '^ (ok|throws|a1_item|late)|^-+$|^\(1 row\)$' 
 for i in $(seq 1 25); do
   psql -q -X -At -d "$db" -c "select outcome from private.reserve_usage('p$i','a0000000-0000-0000-0000-000000000001',null,'ai_images',1,'image',1)" &

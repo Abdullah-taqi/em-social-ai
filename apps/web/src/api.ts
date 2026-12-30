@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { w } from './words.ts';
-export class ApiError extends Error { status: number; fields?: string[]; constructor(s: number, m: string, f?: string[]) { super(m); this.status = s; this.fields = f; } }
+export class ApiError extends Error { status: number; fields?: string[]; code?: string; constructor(s: number, m: string, f?: string[], code?: string) { super(m); this.status = s; this.fields = f; this.code = code; } }
 let sb: SupabaseClient | null = null, mode: 'local' | 'supabase' = 'local', ready: Promise<void> = Promise.resolve();
 // What the last page view showed, kept on this device so the app opens at once while the latest is fetched. Cleared on sign-out.
 const ME = 'em-social-me', cache = new Map<string, { data: unknown; at: number }>();
@@ -16,7 +16,7 @@ async function raw(path: string, method = 'GET', body?: unknown, token?: string 
   let r: Response;
   try { r = await fetch('/api' + path, { method, headers: { ...(body !== undefined && { 'content-type': 'application/json' }), ...(token && { authorization: 'Bearer ' + token }) }, body: body === undefined ? undefined : JSON.stringify(body) }); }
   catch { throw new ApiError(0, w.common.offline); }
-  const j = await r.json().catch(() => ({})); if (!r.ok) throw new ApiError(r.status, j.message ?? w.common.offline, j.fields); return j;
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new ApiError(r.status, j.message ?? w.common.offline, j.fields, j.code); return j;
 }
 export const getToken = async () => { await ready; return getTokenNow(); };
 const getTokenNow = async () => sb ? (await sb.auth.getSession()).data.session?.access_token ?? null : localStorage.getItem(KEY);
@@ -49,5 +49,10 @@ export const auth = {
   async google() { fail((await sb!.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.href } })).error); },
   async reset(email: string) { fail((await sb!.auth.resetPasswordForEmail(email, { redirectTo: location.origin })).error); },
   async newPassword(password: string) { fail((await sb!.auth.updateUser({ password })).error); recovering = false; changed(); },
+  // Two-step sign-in for administrators (ADM-1, ADM-11). The codes come from an authenticator app; Supabase checks them.
+  async twoStepFactor(): Promise<string | null> { const r = await sb!.auth.mfa.listFactors(); fail(r.error); return r.data!.totp.find(x => x.status === 'verified')?.id ?? null; },
+  async twoStepStart() { const l = await sb!.auth.mfa.listFactors(); fail(l.error); for (const x of l.data!.all.filter(f => f.status === 'unverified')) await sb!.auth.mfa.unenroll({ factorId: x.id });
+    const r = await sb!.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'EM Social AI' }); fail(r.error); return { factorId: r.data!.id, qr: r.data!.totp.qr_code, secret: r.data!.totp.secret }; },
+  async twoStepVerify(factorId: string, code: string) { fail((await sb!.auth.mfa.challengeAndVerify({ factorId, code: code.replace(/\s/g, '') })).error); fail((await sb!.auth.refreshSession()).error); changed(); },
   async signOut() { cache.clear(); localStorage.removeItem(ME); await ready; if (sb) await sb.auth.signOut({ scope: 'local' }); localStorage.removeItem(KEY); changed(); },
 };

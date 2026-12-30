@@ -1,6 +1,7 @@
 export type Config = {
   mode: 'local' | 'supabase'; production: boolean; port: number; databaseUrl?: string; dataDir?: string;
   supabaseUrl?: string; supabaseAnonKey?: string; appUrl: string; localSecret: string;
+  requireTwoStep?: boolean;   // admin area needs a two-step code; on in Supabase mode, off in plain local development
 };
 export function loadConfig(env = process.env): Config {
   const production = env.NODE_ENV === 'production';

@@ -1,7 +1,7 @@
 import { lazy, StrictMode, Suspense, useCallback, useEffect, useState } from 'react'; import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import '@fontsource-variable/inter/wght.css'; import '@fontsource-variable/plus-jakarta-sans/wght.css'; import './styles.css';
-import { api, auth, getToken, init, onAuth, prefetch, recovering, savedMe, saveMe } from './api.ts'; import { CreateBusiness, Frame, Invite, NewPassword, SignIn } from './Account.tsx'; import { Home } from './Home.tsx'; import { Icon, Loading, Logo, Mark } from './ui.tsx'; import { initial, Switcher } from './Shell.tsx'; import { w } from './words.ts';
+import { api, auth, getToken, init, onAuth, prefetch, recovering, savedMe, saveMe } from './api.ts'; import { AdminInvite, CreateBusiness, Frame, Invite, NewPassword, SignIn } from './Account.tsx'; import { Home } from './Home.tsx'; import { Icon, Loading, Logo, Mark } from './ui.tsx'; import { initial, Switcher } from './Shell.tsx'; import { w } from './words.ts';
 // Each screen is its own small download, fetched in the background right after sign-in so moving around never waits.
 const chunks = { content: () => import('./Content.tsx'), calendar: () => import('./Calendar.tsx'), media: () => import('./Media.tsx'), pages: () => import('./Pages.tsx'), admin: () => import('./Admin.tsx') };
 const Content = lazy(() => chunks.content().then(m => ({ default: m.Content }))), Calendar = lazy(() => chunks.calendar().then(m => ({ default: m.Calendar }))), Media = lazy(() => chunks.media().then(m => ({ default: m.Media })));
@@ -22,6 +22,7 @@ function App() {
   if (signedIn === undefined) return <Frame><Loading /></Frame>;
   if (recovering) return <NewPassword />;
   const open = async (id: string) => { await load(); go(`/b/${id}/home`); };
+  if (pathname === '/admin-invite') return <AdminInvite signedIn={signedIn} done={async () => { await load(); go('/admin'); }} />;
   if (pathname === '/invite') return <Invite signedIn={signedIn} done={open} />;
   if (!signedIn || !me) return <SignIn />;
   const [, area, id, page = 'home', sub] = pathname.split('/'), list: any[] = me.businesses, cur = area === 'b' ? list.find(b => b.id === id) : undefined, owned = list.filter(b => b.is_owner);
@@ -42,7 +43,7 @@ function App() {
     <div className="flex min-h-dvh min-w-0 flex-col">
     {bid && <header className="sticky top-0 z-10 hidden items-center justify-between gap-4 border-b border-line bg-white/90 px-10 py-3 backdrop-blur md:flex"><p className="min-w-0 break-words font-head text-lg font-bold leading-snug">{(cur ?? base)?.name}</p><NavLink className="btn btn-main shrink-0" to={`/b/${bid}/content/new`}><Icon name="plus" className="size-5" />{w.nav.newPost}</NavLink></header>}
     <main className="page-in flex-1 mx-auto grid w-full max-w-[1280px] content-start gap-6 px-4 pt-5 pb-6 md:px-10 md:py-9" key={pathname}><Suspense fallback={<Loading />}>
-      {area === 'new' ? <CreateBusiness done={open} /> : area === 'all' ? <All workspace={me.workspace} refresh={load} /> : area === 'admin' ? <Admin /> : page === 'content' ? <Content id={cur!.id} sub={sub} /> : page === 'calendar' ? <Calendar id={cur!.id} /> : page === 'media' ? <Media id={cur!.id} />
+      {area === 'new' ? <CreateBusiness done={open} /> : area === 'all' ? <All workspace={me.workspace} refresh={load} /> : area === 'admin' ? <Admin me={me} refresh={load} /> : page === 'content' ? <Content id={cur!.id} sub={sub} /> : page === 'calendar' ? <Calendar id={cur!.id} /> : page === 'media' ? <Media id={cur!.id} />
         : page === 'business' ? <Business {...p} id={cur!.id} /> : page === 'settings' ? <Settings {...p} id={cur!.id} /> : page === 'more' ? <More id={cur!.id} me={me} showAll={showAll} /> : <Home id={cur!.id} />}</Suspense></main>
     <footer className="border-t border-line px-4 py-4 pb-24 text-sm text-quiet md:px-10 md:pb-4">© 2026 EM Social AI · {w.content.footer}</footer></div>
     {bid && pathname !== `/b/${bid}/content/new` && <NavLink to={`/b/${bid}/content/new`} aria-label={w.nav.newPost} className="btn btn-main fixed right-4 bottom-20 z-20 size-14 rounded-full p-0 shadow-lg md:hidden"><Icon name="plus" className="size-6" /></NavLink>}

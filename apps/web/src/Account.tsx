@@ -31,6 +31,11 @@ export function CreateBusiness({ done }: { done: (id: string) => void }) {
     <Field label={t.goal}>{id => <select id={id} name="goal" required defaultValue="enquiries">{Object.entries(w.goals).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}</Field>
     <Problem error={a.error} /><button className="btn btn-main" disabled={a.busy}>{t.go}</button></form></div>;
 }
+/** Opened from a Super Admin invitation link. Works only for the invited email, once (ADM-11, ADM-12). */
+export function AdminInvite({ signedIn, done }: { signedIn: boolean; done: () => void }) {
+  const a = useAction(), token = location.hash.slice(1), t = w.admin; if (!signedIn) return <SignIn note={t.acceptFirst} />;
+  return <Frame><h1>{t.acceptTitle}</h1><p>{t.acceptLine}</p><Problem error={a.error} /><button className="btn btn-main" disabled={a.busy} onClick={() => a.run(async () => { await api('/admin/accept-invite', 'POST', { token }); history.replaceState(null, '', '/admin-invite'); done(); })}>{t.accept}</button></Frame>;
+}
 export function Invite({ signedIn, done }: { signedIn: boolean; done: (id: string) => void }) {
   const a = useAction(), token = location.hash.slice(1); if (!signedIn) return <SignIn note={w.invite.first} />;
   return <Frame><h1>{w.invite.title}</h1><p>{w.invite.line}</p><Problem error={a.error} /><button className="btn btn-main" disabled={a.busy} onClick={() => a.run(async () => done((await api('/invitations/accept', 'POST', { token })).id))}>{w.invite.accept}</button><button className="link" onClick={() => auth.signOut()}>{w.auth.out}</button></Frame>;

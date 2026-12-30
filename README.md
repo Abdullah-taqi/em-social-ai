@@ -18,7 +18,7 @@ npm run dev
 
 No other accounts or databases are needed. Data stays in the `.data` folder; delete it to start again.
 
-To see the admin area, stop the app with Ctrl+C, run `npm run make-admin -- your@email`, and start it again.
+To see the admin area, stop the app with Ctrl+C, run `npm run bootstrap-admin -- your@email`, and start it again. Full steps: `docs/ADMIN_SETUP.md`.
 
 ## Use Supabase
 

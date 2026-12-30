@@ -21,8 +21,8 @@ const tones = { good: 'bg-good-soft text-good', warn: 'bg-warn-soft text-warn', 
 export const Tag = ({ tone = 'plain', children }: { tone?: keyof typeof tones; children: ReactNode }) => <span className={`inline-block rounded-full px-2.5 py-0.5 text-sm font-semibold ${tones[tone]}`}>{children}</span>;
 /** Runs one action at a time and keeps its error for display. */
 export function useAction() {
-  const [busy, setBusy] = useState(false), [error, setError] = useState<{ message: string; fields?: string[] }>();
-  const run = async (f: () => Promise<unknown>) => { if (busy) return false; setBusy(true); setError(undefined); try { await f(); return true; } catch (e: any) { setError({ message: e.message, fields: e.fields }); return false; } finally { setBusy(false); } };
+  const [busy, setBusy] = useState(false), [error, setError] = useState<{ message: string; fields?: string[]; code?: string }>();
+  const run = async (f: () => Promise<unknown>) => { if (busy) return false; setBusy(true); setError(undefined); try { await f(); return true; } catch (e: any) { setError({ message: e.message, fields: e.fields, code: e.code }); return false; } finally { setBusy(false); } };
   return { busy, error, run, bad: (f: string) => error?.fields?.includes(f) };
 }
 export const Problem = ({ error }: { error?: { message: string } }) => error ? <p role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-bad">{error.message}</p> : null;

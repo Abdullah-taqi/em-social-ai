@@ -330,6 +330,10 @@ Target: under 10 minutes to set up, first preview within 5 minutes after. Saves 
 | ADM-8 | Monitor users, organizations, content, AI usage and cost, publishing success, failed jobs, queue and server health, support requests. | Beta |
 | ADM-9 | Profit by organization, agency, plan, AI provider and format: revenue, AI, images, video processing, storage, payment fees, shared infrastructure, contribution margin. | Launch |
 | ADM-10 | No access to tokens or passwords. Private media only through a time-limited, logged support session the customer has approved. | Beta |
+| ADM-11 | One-time Super Admin set-up by the person who runs the servers only (a script or the database console), never through the app. It takes the administrator's email, creates a single-use link or grants the role to an existing account, and can be run again safely. The administrator sets their own password through sign-in and must finish two-step sign-in before any admin screen or action opens. No password is stored, printed or committed. | Beta |
+| ADM-12 | After set-up, more administrators are invited only from the protected Administrators page: invite with chosen permissions (customers, platform, administrators), time-limited single-use link tied to that email, revoke an invitation, suspend, restore, remove access, and change permissions. Each needs a reason, a confirmation and a recent two-step check. | Beta |
+| ADM-13 | The last active administrator who can manage administrators can never be suspended, removed or reduced, by themselves or anyone else. Nobody can change their own access. The only way back is the set-up script run again on purpose with the recovery option, which is logged. | Beta |
+| ADM-14 | The audit log is append-only (nobody can edit or delete a line), records who did what, to whom and why, never records links, tokens or passwords, and can be searched in the Admin area. Suspending an administrator ends their admin access on the very next request. | Beta |
 
 ---
 
@@ -460,7 +464,7 @@ The beta is accepted when all of these are demonstrated. Test methods are in `TE
 | 20 Database | `DATABASE_SCHEMA.md`; PLT-1 |
 | 21 Security | SEC-1 to SEC-8, IG-6 |
 | 22 Subscriptions | PLN-1 to PLN-3, PLN-7 |
-| 23 Admin | ADM-1, ADM-6 to ADM-8, ADM-10 |
+| 23 Admin | ADM-1, ADM-6 to ADM-8, ADM-10 to ADM-14 |
 | 24 Phases | GOV-1; D20, D21 |
 | 25 Acceptance | §20 acceptance tests |
 | 26 Governance | GOV-2, GOV-3 |
@@ -495,7 +499,7 @@ The beta is accepted when all of these are demonstrated. Test methods are in `TE
 | 30.7 Growth intelligence | ANA-1, ANA-4, ANA-5 |
 | 30.8 Capability matrix | FMT-10, FMT-11 |
 | 30.9 Simplicity | STR-5, WK-7 |
-| 31.1 Super Admin | ADM-1 to ADM-10 |
+| 31.1 Super Admin | ADM-1 to ADM-14 |
 | 31.2 Agency Admin | ACC-6, ACC-11 |
 | 31.3 Organization Admin | ACC-7; D25 |
 | 31.4 Feature control | ADM-3 |
