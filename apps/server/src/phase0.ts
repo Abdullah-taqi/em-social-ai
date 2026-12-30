@@ -11,7 +11,10 @@ const page = (body: string) => `<!doctype html><meta charset="utf-8"><meta name=
 <body style="font-family:system-ui,sans-serif;max-width:34rem;margin:1.5rem auto;padding:0 1rem;line-height:1.5">${body}</body>`;
 
 export async function phase0Routes(app: FastifyInstance, env: Record<string, string | undefined> = process.env, fetchImpl: typeof fetch = fetch) {
-  if (REQUIRED.some(k => !env[k]) || env.PHASE0_KEY!.length < 24) return false;
+  const missing = REQUIRED.filter(k => !env[k]?.trim());
+  const why = missing.length ? `missing or empty: ${missing.join(', ')}` : env.PHASE0_KEY!.length < 24 ? `PHASE0_KEY is ${env.PHASE0_KEY!.length} characters; it needs 24 or more` : '';
+  if (why && missing.length < REQUIRED.length) console.log(`Phase 0 check page is OFF (${why}).`);   // names and lengths only, never values
+  if (why) return false;
   const { makeClient, configFromEnv } = await import(['..', '..', '..', 'phase0', 'instagram.mjs'].join('/')) as any;
   const ig = makeClient(configFromEnv(env), { fetchImpl });
   const callbackPath = new URL(env.META_REDIRECT_URI!).pathname;
