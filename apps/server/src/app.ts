@@ -67,8 +67,6 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
         (select count(*)::int from social_accounts a where a.organization_id = o.id and a.status = 'connected') as connected,
         (select count(*)::int from social_accounts a where a.organization_id = o.id and a.status = 'needs_reconnect') as reconnect,
         (select count(*)::int from content_items c where c.organization_id = o.id and c.status = 'pending_approval') as waiting,
-        (select count(*)::int from content_items c where c.organization_id = organizations.id and c.status in ('scheduled','publishing')) as scheduled,
-        (select count(*)::int from content_items c where c.organization_id = organizations.id and c.status = 'published') as published,
         (select count(*)::int from content_items c where c.organization_id = o.id and c.status = 'scheduled') as scheduled,
         (select count(*)::int from content_items c where c.organization_id = o.id and c.status in ('failed','needs_review')) as attention,
         (select min(c.scheduled_at) from content_items c where c.organization_id = o.id and c.status = 'scheduled') as next_post
@@ -81,6 +79,8 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
         (select count(*)::int from social_accounts a where a.organization_id = organizations.id and a.status = 'connected') as connected,
         (select count(*)::int from media_assets a where a.organization_id = organizations.id and a.purpose = 'library') as photos,
         (select count(*)::int from content_items c where c.organization_id = organizations.id and c.status = 'pending_approval') as waiting,
+        (select count(*)::int from content_items c where c.organization_id = organizations.id and c.status in ('scheduled','publishing')) as scheduled,
+        (select count(*)::int from content_items c where c.organization_id = organizations.id and c.status = 'published') as published,
         exists(select 1 from content_feedback f where f.organization_id = organizations.id and f.action = 'approved') as has_approved,
         (select to_jsonb(x) from (select p.name, s.status, s.price_paise::int, s.trial_ends_at from subscriptions s join plans p on p.id = s.plan_id where s.organization_id = organizations.id) x) as plan from organizations where id = $1`, [o, r.session.userId]);
       if (!b) throw new Problem(404, 'We could not find that, or you do not have access to it.');

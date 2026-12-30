@@ -23,6 +23,7 @@ test('approval covers exactly the version that was shown; an edited post is skip
   const id = (await call('owner', 'POST', `/api/businesses/${biz}/content`, post({ when: future(4), submit: true }))).body.id;
   const edited = await call('owner', 'PUT', `/api/content/${id}`, { hook: 'Changed', caption: 'New words', cta: '', hashtags: '', expected: 1 }); assert.equal(edited.body.version, 2);
   assert.equal((await call('owner', 'GET', `/api/businesses/${biz}`)).body.has_approved, false, 'nothing approved yet: the Home step stays open');
+  { const d = (await call('owner', 'GET', `/api/businesses/${biz}`)).body, l = await call('owner', 'GET', '/api/businesses'); assert.equal(l.status, 200, 'the All Businesses list loads'); assert.ok(l.body.some((x: any) => x.id === biz)); assert.equal(typeof d.scheduled, 'number'); assert.equal(typeof d.published, 'number'); }
   const stale = await call('owner', 'POST', '/api/content/approve', { items: [{ id, version: 1 }] }); assert.deepEqual(stale.body, { approved: [], skipped: 1 });
   assert.equal((await call('owner', 'GET', `/api/content/${id}`)).body.status, 'pending_approval');
   const ok = await call('owner', 'POST', '/api/content/approve', { items: [{ id, version: 2 }] }); assert.deepEqual(ok.body, { approved: [id], skipped: 0 });
