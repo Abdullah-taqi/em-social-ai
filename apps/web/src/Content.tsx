@@ -34,7 +34,7 @@ function Review({ id, cid }: { id: string; cid: string }) {
   const post = (path: string, body?: object) => a.run(() => api(path, 'POST', body)).then(ok => ok && done());
   const form = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>; };
   return <><Link className="link" to={back}>← {t.back}</Link><h1>{t.title}</h1>
-    <article className="card grid max-w-2xl gap-3"><div className="flex flex-wrap items-center gap-2"><Status s={c.status} /><span className="text-quiet">{w.kind[c.format]}</span></div>
+    <article className="card grid max-w-2xl gap-3"><div className="flex flex-wrap items-center gap-2"><Status s={c.status} /><span className="text-quiet">{w.kind[c.format]}</span></div>{c.attention_reason && ['needs_review', 'failed'].includes(c.status) && <p role="status" className="rounded-lg bg-warn-soft px-3 py-2 font-semibold text-warn">{w.attention[c.attention_reason] ?? w.attention.meta_rejected}</p>}
       <p><b>{t.when}:</b> {fmt(c.scheduled_at, c.timezone)} <span className="text-sm text-quiet">({t.yourTime})</span></p>
       {c.hook && <p className="text-lg font-bold break-words">{c.hook}</p>}{c.caption && <p className="break-words whitespace-pre-wrap">{c.caption}</p>}{c.cta && <p className="break-words"><b>{t.cta}</b> {c.cta}</p>}
       {c.hashtags.length > 0 && <p className="break-words text-brand">{c.hashtags.map((h: string) => '#' + h).join(' ')}</p>}{!c.hook && !c.caption && <p className="text-quiet">{t.empty}</p>}

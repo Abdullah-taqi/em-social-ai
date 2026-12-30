@@ -3,7 +3,7 @@
 import { createServer } from 'node:http';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { configFromEnv, makeClient } from './instagram.mjs';
+import { configFromEnv, makeClient } from '../apps/server/src/meta.mjs';
 
 const { positionals: [cmd], values: o } = parseArgs({ allowPositionals: true, options: {
   account: { type: 'string' }, image: { type: 'string', multiple: true }, video: { type: 'string' }, type: { type: 'string', default: 'image' },

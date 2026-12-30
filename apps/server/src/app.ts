@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import helmet from '@fastify/helmet'; import rateLimit from '@fastify/rate-limit'; import fastifyStatic from '@fastify/static';
 import { createHash, randomBytes } from 'node:crypto'; import { existsSync } from 'node:fs'; import { fileURLToPath } from 'node:url';
 import { z, ZodError } from 'zod';
-import { makeAuth, type Session } from './auth.ts'; import type { Config } from './config.ts'; import type { Db } from './db.ts'; import { adminRoutes } from './admin.ts'; import { dbTokenStore, phase0Routes } from './phase0.ts'; import { contentRoutes } from './content.ts';
+import { makeAuth, type Session } from './auth.ts'; import type { Config } from './config.ts'; import type { Db } from './db.ts'; import { adminRoutes } from './admin.ts'; import { dbTokenStore, phase0Routes } from './phase0.ts'; import { contentRoutes } from './content.ts'; import { instagramRoutes } from './instagram.ts'; import type { CallbackHandler } from './callbacks.ts';
 
 declare module 'fastify' { interface FastifyRequest { session: Session } }
 export class Problem extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
@@ -21,7 +21,7 @@ const FRIENDLY: [string, number, string][] = [
   ['time must be in the future', 400, 'Please choose a time in the future.'], ['caption too long', 400, 'A caption can have up to 2,200 characters.'], ['too many hashtags', 400, 'Please use up to 30 hashtags.'],
   ['items and versions must match', 400, 'We could not understand that request.'], ['invalid format', 400, 'Please choose what kind of post this is.']];
 
-export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; rateLimit?: number } = {}): Promise<FastifyInstance> {
+export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; rateLimit?: number; env?: Record<string, string | undefined>; fetchImpl?: typeof fetch } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ? { redact: ['req.headers.authorization'], serializers: { req: (r: FastifyRequest) => ({ method: r.method, url: r.url.replace(/([?&](?:code|state|access_token)=)[^&]*/g, '$1[removed]'), host: r.headers.host, remoteAddress: r.ip, remotePort: r.socket?.remotePort }) } } : false, trustProxy: cfg.production ? (_address: string, hop: number) => hop < 1 : false, bodyLimit: 200_000 });
   const auth = makeAuth(cfg, db);
   await app.register(helmet, { contentSecurityPolicy: { directives: { connectSrc: ["'self'", ...(cfg.supabaseUrl ? [cfg.supabaseUrl] : [])], imgSrc: ["'self'", 'data:', 'blob:'], upgradeInsecureRequests: cfg.production ? [] : null } }, referrerPolicy: { policy: 'no-referrer' } });
@@ -41,11 +41,12 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
     app.post('/api/local/signup', limit, async r => { const b = cred.parse(r.body), token = await auth.localSignUp(b.email, b.password, b.name); if (!token) throw new Problem(409, 'An account with this email already exists. Sign in instead.'); return { token }; });
     app.post('/api/local/signin', limit, async r => { const b = cred.parse(r.body), token = await auth.localSignIn(b.email, b.password); if (!token) throw new Problem(401, 'That email and password do not match.'); return { token }; });
   }
+  const signedIn = (s: FastifyInstance) => s.addHook('preHandler', async (req: FastifyRequest) => {
+    const t = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+    try { req.session = await auth.verify(t ?? ''); } catch { throw new Problem(401, 'Please sign in again.'); }
+  });
   await app.register(async s => {
-    s.addHook('preHandler', async (req: FastifyRequest) => {
-      const t = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
-      try { req.session = await auth.verify(t ?? ''); } catch { throw new Problem(401, 'Please sign in again.'); }
-    });
+    signedIn(s);
     const user = <T>(r: FastifyRequest, fn: Parameters<typeof db.asUser<T>>[1]) => db.asUser<T>(r.session.userId, fn);
 
     s.get('/api/me', async r => {
@@ -94,7 +95,9 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
     await contentRoutes(s, db);
     await adminRoutes(s, cfg, db);
   });
-  await phase0Routes(app, process.env, fetch, undefined, dbTokenStore(db));   // Phase 0 only: stays off unless PHASE0_KEY and the META_* settings are set
+  const callbacks: CallbackHandler[] = [];
+  await phase0Routes(app, process.env, fetch, undefined, dbTokenStore(db), callbacks);
+  await instagramRoutes(app, cfg, db, opts.env ?? process.env, opts.fetchImpl ?? fetch, callbacks, signedIn);   // Phase 0 only: stays off unless PHASE0_KEY and the META_* settings are set
   const dist = fileURLToPath(new URL('../../web/dist', import.meta.url));
   if (existsSync(dist)) await app.register(fastifyStatic, { root: dist });
   app.setNotFoundHandler((req, reply) => req.method === 'GET' && !req.url.startsWith('/api/') && existsSync(dist) ? reply.sendFile('index.html') : reply.status(404).send({ message: 'Not found.' }));

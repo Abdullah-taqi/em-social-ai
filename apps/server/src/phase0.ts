@@ -7,7 +7,7 @@
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
-import type { Db } from './db.ts';
+import type { Db } from './db.ts'; import { configFromEnv, makeClient } from './meta.mjs'; import type { CallbackHandler } from './callbacks.ts';
 
 const asset = (n: string) => readFileSync(new URL('../assets/' + n, import.meta.url));
 const ASSETS: Record<string, { type: string; data: Buffer }> = {
@@ -37,12 +37,11 @@ const sha = (s: string) => createHash('sha256').update(s).digest();
 const page = (body: string) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Instagram check</title>
 <body style="font-family:system-ui,sans-serif;max-width:34rem;margin:1.5rem auto;padding:0 1rem;line-height:1.5">${body}</body>`;
 
-export async function phase0Routes(app: FastifyInstance, env: Record<string, string | undefined> = process.env, fetchImpl: typeof fetch = fetch, sleep?: (ms: number) => Promise<void>, store?: TokenStore) {
+export async function phase0Routes(app: FastifyInstance, env: Record<string, string | undefined> = process.env, fetchImpl: typeof fetch = fetch, sleep?: (ms: number) => Promise<void>, store?: TokenStore, callbacks?: CallbackHandler[]) {
   const missing = REQUIRED.filter(k => !env[k]?.trim());
   const why = missing.length ? `missing or empty: ${missing.join(', ')}` : env.PHASE0_KEY!.length < 24 ? `PHASE0_KEY is ${env.PHASE0_KEY!.length} characters; it needs 24 or more` : '';
   if (why && missing.length < REQUIRED.length) console.log(`Phase 0 check page is OFF (${why}).`);   // names and lengths only, never values
   if (why) return false;
-  const { makeClient, configFromEnv } = await import(['..', '..', '..', 'phase0', 'instagram.mjs'].join('/')) as any;
   const ig = makeClient(configFromEnv(env), { fetchImpl, ...(sleep && { sleep }) });
   const url = (n: string) => new URL('/phase0/' + n, env.META_REDIRECT_URI).toString();
   const keyOk = (k: unknown) => timingSafeEqual(sha(String(k ?? '')), sha(env.PHASE0_KEY!));
@@ -124,7 +123,7 @@ export async function phase0Routes(app: FastifyInstance, env: Record<string, str
         }
       });
     }
-    s.get(callbackPath, limit, async (r, reply) => {
+    const phase0Callback = async (r: any, reply: any) => {
       const q = r.query as Record<string, string | undefined>, attempt = pending; pending = null;   // single use
       const fail = (m: string) => reply.status(400).type('text/html').send(page(`<h1>Not connected</h1><p>${esc(m)}</p><p><a href="/phase0">Start again</a></p>`));
       if (!attempt || attempt.expires < Date.now()) return fail('This link is not active. Start again from the check page.');
@@ -170,7 +169,10 @@ export async function phase0Routes(app: FastifyInstance, env: Record<string, str
           <p>Token lifetime reported: ${esc(expires_in ?? 'not reported')}</p>
           <p>No Facebook Page was needed. Nothing has been posted.</p>${storyForm}`));
       } catch (e: any) { return fail(`Meta said: ${e.message}${e.code ? ` (code ${e.code})` : ''}`); }
-    });
+    };
+    // Inside the app the one shared callback address asks this handler last; on its own (tests) it registers the address itself.
+    if (callbacks) callbacks.push(async (r, reply) => { if (!pending) return false; await phase0Callback(r, reply); return true; });
+    else s.get(callbackPath, limit, phase0Callback);
   });
   return true;
 }

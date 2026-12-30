@@ -60,6 +60,7 @@ export function makeClient(cfg, { fetchImpl = fetch, sleep = ms => new Promise(r
       }
       throw new MetaError('Instagram is still processing the media');
     },
+    status: async (container, t) => (await api('GET', `/${container}`, { fields: 'status_code' }, t)).status_code,
     // Sends the publish request once. If the answer is lost, asks Instagram what happened. Never resends.
     async publishOnce(ig, container, t, { checks = 3, everyMs = 10000 } = {}) {
       try { return { state: 'succeeded', postId: (await api('POST', `/${ig}/media_publish`, { creation_id: container }, t)).id }; }

@@ -1,6 +1,6 @@
 // MOCK TESTS. They check our own logic. They do not show that live Instagram accepts these requests.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { makeClient } from '../instagram.mjs';
+import { makeClient } from '../../apps/server/src/meta.mjs';
 const cfg = { appId: '1', appSecret: 's', configId: 'c', redirectUri: 'http://localhost:3000/cb', version: 'v0', graphHost: 'http://mock', dialogHost: 'http://dialog' };
 function mock(handler) {
   const calls = [];
