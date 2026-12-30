@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Name | EM Social AI (short: EM Social) |
-| Signature | A product by EM Space |
+| Signature | None for now. EM Space is kept out of the product (owner decision, 30 Dec 2026) |
 | Taglines | Your AI Social Media Manager. · Create. Automate. Grow. |
 | Character | A helpful, capable marketing employee. Clear, warm, never robotic |
 

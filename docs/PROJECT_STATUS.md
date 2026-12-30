@@ -1,6 +1,13 @@
 # Project Status
 
-29 December 2026 · **Phase 1 built and working locally. Not yet on Supabase or the internet.**
+30 December 2026 · **Phase 1 is live at https://em-social-ai.onrender.com (free Render plan, Supabase database in Frankfurt). Real sign-in not yet tested. No Instagram connection yet.**
+
+## Live set-up (30 December 2026)
+
+- Render free web service `em-social-ai` (Singapore), deploys from GitHub `Abdullah-taqi/em-social-ai`, branch `main`. Free plan sleeps when idle and is too small for Reels; move to Standard before customers.
+- Supabase project (Frankfurt). The three migrations were applied by hand in the SQL editor and recorded in `app_meta.migrations`, so the server does not run them again. Checked after: 44 tables, none without row security, 33 policies.
+- Meta app **EM Social AI** (App ID 1566316485635095, in development, linked to the Lebras Studio business). Unified Login configuration ID 1213452727909699. Redirect URL registered: https://em-social-ai.onrender.com/callback. The first Meta app on the restricted Facebook account (2022 ad restriction) is abandoned.
+- "A product by EM Space" removed from the app, preview and docs by owner decision. Name stays EM Social AI.
 
 ## Phase 1
 
@@ -16,19 +23,19 @@
 | Admin two-step sign-in | Server refuses admins without it on Supabase. **Set-up screen not built** |
 | Content and Calendar | Empty screens until Phases 4 and 5 |
 | Logo concepts | Not started. The current icon is temporary |
-| Docker image, Render file, automatic checks | Written, **not run** |
+| Docker image, Render deploy | Deployed and running (health check passes). Automatic GitHub checks not yet seen running |
 
 ## To finish Phase 1
 
-1. Owner creates GitHub, Supabase and Render accounts.
-2. Connect Supabase; test real sign-up, verification, Google and reset; rerun the isolation tests there.
+1. ~~GitHub, Supabase and Render accounts~~ done.
+2. Test real sign-up, verification, Google and reset on the live site; set the Supabase site address; rerun the isolation tests against Supabase.
 3. Build the two-step sign-in screen and send invitations by email.
 4. Logo concepts for the owner to choose from.
 5. Test on ordinary phones.
 
 ## Phase 0, still open
 
-The live Instagram tests in `TESTING.md` have not been run. **Phase 2 cannot start without them.** They need a Meta developer app and a spare professional Instagram account. Business Verification, Tech Provider verification and App Review are also needed before outside businesses can connect.
+The live Instagram tests in `TESTING.md` have not been run. **Phase 2 cannot start without them.** The Meta app and login configuration now exist. Still needed: the spare professional Instagram account added as an Instagram Tester, and the tests run. Business Verification, Tech Provider verification and App Review are also needed before outside businesses can connect.
 
 ## Assumptions in use
 

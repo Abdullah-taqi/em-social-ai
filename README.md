@@ -1,6 +1,6 @@
 # EM Social AI
 
-Your AI Social Media Manager. A product by EM Space.
+Your AI Social Media Manager.
 
 **A web app for computers and phone browsers. Phone apps come later.** Current state: [project status](docs/PROJECT_STATUS.md). What we are building: [master requirements](docs/PRODUCT_REQUIREMENTS.md).
 

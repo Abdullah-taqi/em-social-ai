@@ -18,7 +18,7 @@ Section 2 lists the conflicts found and how each was settled. Section 21 maps ev
 
 ## 1. The product
 
-EM Social AI is an AI social media manager for Instagram, made by EM Space. It learns a business, asks for fresh photos each week, prepares the week's posts, gets approval, publishes, reports, and improves.
+EM Social AI is an AI social media manager for Instagram. It learns a business, asks for fresh photos each week, prepares the week's posts, gets approval, publishes, reports, and improves.
 
 **For:** shop owners, manufacturers, restaurants, exporters, e-commerce sellers, creators, freelancers, social media managers, agencies, and people who own several businesses.
 
@@ -384,10 +384,10 @@ Target: under 10 minutes to set up, first preview within 5 minutes after. Saves 
 
 | ID | Requirement | Stage |
 |---|---|---|
-| BRA-1 | Name EM Social AI, short name EM Social, "A product by EM Space". Taglines: "Your AI Social Media Manager." and "Create. Automate. Grow." | Beta |
+| BRA-1 | Name EM Social AI, short name EM Social. No "A product by EM Space" line for now (owner decision, 30 Dec 2026). Taglines: "Your AI Social Media Manager." and "Create. Automate. Grow." | Beta |
 | BRA-2 | Original logo set: horizontal, compact, icon, one-colour, light, dark, favicon, app icon, SVG and PNG. No robots, brains or Instagram lookalikes. | Beta |
 | BRA-3 | Colours, fonts and voice as in `BRAND_GUIDELINES.md`. Name, logo, colours and tagline come from one config file. | Beta |
-| BRA-4 | Design system: buttons, forms, navigation, cards, previews, calendar, approval controls, selectors, status, notifications, empty, error and loading states. Shared tokens for other EM Space products. | Beta |
+| BRA-4 | Design system: buttons, forms, navigation, cards, previews, calendar, approval controls, selectors, status, notifications, empty, error and loading states. Shared tokens for future products. | Beta |
 | BRA-5 | Landing page: "Your social media. Managed by AI.", four-step explanation, "Get Started Free" and "See How It Works". For owners and agencies. Only working features are advertised. | Launch |
 | BRA-6 | Trademark, domain and social handle checks before publishing the brand. | Launch |
 

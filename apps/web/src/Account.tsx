@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { brand } from '@em/core'; import { api, auth } from './api.ts'; import { Field, Problem, useAction } from './ui.tsx'; import { w } from './words.ts';
 const vals = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>; };
 export const Frame = ({ children }: { children: ReactNode }) => <div className="min-h-dvh lg:grid lg:grid-cols-2">
-  <div className="flex flex-col justify-between gap-6 bg-brand px-6 py-8 text-white lg:p-14"><p className="font-head text-2xl font-bold">{brand.name}</p><p className="font-head text-3xl font-bold leading-tight lg:text-5xl">{brand.tagline}</p><p className="hidden lg:block">{brand.signature}</p></div>
+  <div className="flex flex-col justify-between gap-6 bg-brand px-6 py-8 text-white lg:p-14"><p className="font-head text-2xl font-bold">{brand.name}</p><p className="font-head text-3xl font-bold leading-tight lg:text-5xl">{brand.tagline}</p>{brand.signature && <p className="hidden lg:block">{brand.signature}</p>}</div>
   <main className="mx-auto grid w-full max-w-md content-center gap-6 px-5 py-10">{children}</main></div>;
 export function SignIn({ note }: { note?: string }) {
   const [view, setView] = useState<'in' | 'up' | 'reset'>(note ? 'up' : 'in'), [msg, setMsg] = useState(''), a = useAction(), t = w.auth;
