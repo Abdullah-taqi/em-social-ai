@@ -23,7 +23,7 @@ It takes about 10 minutes. You only do it once. During the beta we do it **with 
 3. If you see **Switch to professional account**, choose it and pick Business. If you see **Switch to personal account**, you are already Professional. Leave it as it is.
 
 **Step 2. Press Connect Instagram**
-Choose your business in EM Social, then press **Connect Instagram**. A Meta page opens. That is normal. Meta runs the sign-in so we never see your password.
+Choose your business in EM Social AI, then press **Connect Instagram**. A Meta page opens. That is normal. Meta runs the sign-in so we never see your password.
 
 **Step 3. On the Meta page**
 1. Sign in with your Facebook login if it asks.
@@ -32,10 +32,10 @@ Choose your business in EM Social, then press **Connect Instagram**. A Meta page
 4. Leave **Ad account** empty. We do not need it.
 5. Press **Next**, read what you are allowing, and press the confirm button.
 
-**Step 4. Back in EM Social**
+**Step 4. Back in EM Social AI**
 You will see your Instagram account with a green "Connected" mark. That is it.
 
-**You are always in control.** You can remove EM Social at any time in your Instagram settings, under apps and websites. We will tell you if the connection stops working and show you how to reconnect.
+**You are always in control.** You can remove EM Social AI at any time in your Instagram settings, under apps and websites. We will tell you if the connection stops working and show you how to reconnect.
 
 ### If something does not look right
 
@@ -52,7 +52,7 @@ You will see your Instagram account with a green "Connected" mark. That is it.
 ## Part 2. For us (not shown to customers)
 
 ### Do not publish yet
-- **Permissions line.** Do not tell customers "EM Social cannot read your messages or comments" until we know why Meta adds comment and message permissions to the approval (see `PROJECT_STATUS.md`, Phase 0). IG-3 says we request neither. Check Meta's approval preview and fix it, or change IG-3 and the text.
+- **Permissions line.** Do not tell customers "EM Social AI cannot read your messages or comments" until we know why Meta adds comment and message permissions to the approval (see `PROJECT_STATUS.md`, Phase 0). IG-3 says we request neither. Check Meta's approval preview and fix it, or change IG-3 and the text.
 - **"Get help"** needs a real person and a way to reach us. Decide who, and what hours, before the first customer.
 
 ### Assisted connection (default for every beta customer)

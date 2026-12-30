@@ -1,15 +1,24 @@
 import { lazy, StrictMode, Suspense, useCallback, useEffect, useState } from 'react'; import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import '@fontsource-variable/inter'; import '@fontsource-variable/plus-jakarta-sans'; import './styles.css';
-import { brand } from '@em/core'; import { api, auth, getToken, init, onAuth, recovering } from './api.ts'; import { CreateBusiness, Frame, Invite, NewPassword, SignIn } from './Account.tsx'; import { All, Business, Home, Settings } from './Pages.tsx'; import { Content } from './Content.tsx'; import { Calendar } from './Calendar.tsx'; import { Media } from './Media.tsx'; import { Loading } from './ui.tsx'; import { w } from './words.ts';
-const Admin = lazy(() => import('./Admin.tsx'));
-const ICON: Record<string, string> = { home: 'M3 11 12 4l9 7v9H3z', content: 'M4 4h16v16H4zM4 15l5-5 5 6 3-3 3 3', calendar: 'M4 6h16v14H4zM4 11h16M8 3v5M16 3v5', business: 'M4 10h16v10H4zM3 10l2-6h14l2 6', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6', all: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', admin: 'M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z' };
+import '@fontsource-variable/inter/wght.css'; import '@fontsource-variable/plus-jakarta-sans/wght.css'; import './styles.css';
+import { api, auth, getToken, init, onAuth, prefetch, recovering, savedMe, saveMe } from './api.ts'; import { CreateBusiness, Frame, Invite, NewPassword, SignIn } from './Account.tsx'; import { Home } from './Home.tsx'; import { Icon, Loading, Logo, Mark } from './ui.tsx'; import { w } from './words.ts';
+// Each screen is its own small download, fetched in the background right after sign-in so moving around never waits.
+const chunks = { content: () => import('./Content.tsx'), calendar: () => import('./Calendar.tsx'), media: () => import('./Media.tsx'), pages: () => import('./Pages.tsx'), admin: () => import('./Admin.tsx') };
+const Content = lazy(() => chunks.content().then(m => ({ default: m.Content }))), Calendar = lazy(() => chunks.calendar().then(m => ({ default: m.Calendar }))), Media = lazy(() => chunks.media().then(m => ({ default: m.Media })));
+const Business = lazy(() => chunks.pages().then(m => ({ default: m.Business }))), Settings = lazy(() => chunks.pages().then(m => ({ default: m.Settings }))), More = lazy(() => chunks.pages().then(m => ({ default: m.More }))), Admin = lazy(chunks.admin);
+const warm: Record<string, (id: string) => void> = {
+  content: id => { chunks.content(); prefetch(`/businesses/${id}/content?filter=waiting`); }, calendar: () => { chunks.calendar(); }, media: id => { chunks.media(); prefetch(`/businesses/${id}/media`); },
+  business: id => { chunks.pages(); prefetch(`/businesses/${id}`); }, settings: id => { chunks.pages(); prefetch(`/businesses/${id}`); prefetch(`/businesses/${id}/instagram`); }, more: () => { chunks.pages(); }, home: id => prefetch(`/businesses/${id}`) };
+const NavItem = ({ k, to, id, tab, label }: { k: string; to: string; id?: string; tab?: boolean; label: string }) => { const hint = () => { if (id) warm[k]?.(id); };
+  return <NavLink to={to} className={tab ? 'tab-item' : 'nav-item'} onPointerEnter={hint} onFocus={hint} onTouchStart={hint}><Icon name={k} className={tab ? 'size-6' : 'size-5'} />{label}</NavLink>; };
+const initial = (n?: string) => (n?.trim()[0] ?? '?').toUpperCase();
 function App() {
-  const [me, setMe] = useState<any>(), [signedIn, setSignedIn] = useState<boolean>(), [error, setError] = useState<string>(), go = useNavigate(), { pathname } = useLocation();
-  const load = useCallback(async () => { setError(undefined); const t = await getToken(); if (!t) { setMe(undefined); setSignedIn(false); return; } try { setMe(await api('/me')); setSignedIn(true); } catch (e: any) { if (e.status !== 401) setError(e.message); } }, []);
+  const [me, setMe] = useState<any>(savedMe), [signedIn, setSignedIn] = useState<boolean | undefined>(() => savedMe() ? true : undefined), [error, setError] = useState<string>(), go = useNavigate(), { pathname } = useLocation();
+  const load = useCallback(async () => { setError(undefined); const t = await getToken(); if (!t) { setMe(undefined); setSignedIn(false); return; } try { const m = await api('/me'); saveMe(m); setMe(m); setSignedIn(true); } catch (e: any) { if (e.status !== 401) setError(e.message); } }, []);
   useEffect(() => { load(); return onAuth(load); }, [load]);
   useEffect(() => { scrollTo(0, 0); }, [pathname]);
-  if (error) return <Frame><Loading error={error} retry={load} /><button className="link" onClick={() => auth.signOut()}>{w.auth.out}</button></Frame>;
+  useEffect(() => { if (signedIn) (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 800)))(() => Object.values(chunks).forEach(f => f().catch(() => {}))); }, [signedIn]);
+  if (error && !me) return <Frame><Loading error={error} retry={load} /><button className="link" onClick={() => auth.signOut()}>{w.auth.out}</button></Frame>;
   if (signedIn === undefined) return <Frame><Loading /></Frame>;
   if (recovering) return <NewPassword />;
   const open = async (id: string) => { await load(); go(`/b/${id}/home`); };
@@ -18,15 +27,24 @@ function App() {
   const [, area, id, page = 'home', sub] = pathname.split('/'), list: any[] = me.businesses, cur = area === 'b' ? list.find(b => b.id === id) : undefined, owned = list.filter(b => b.is_owner);
   if (!list.length && area !== 'new' && area !== 'admin') return <Navigate to="/new" replace />;
   if (!['b', 'all', 'new', 'admin'].includes(area) || (area === 'b' && !cur) || (area === 'all' && !owned.length)) return <Navigate to={owned.length > 1 ? '/all' : `/b/${list[0]?.id}/home`} replace />;
-  const base = cur ?? list[0], links: [string, string][] = [...(base ? ['home', 'content', 'calendar', 'media', 'business', 'settings'].map(k => [k, `/b/${base.id}/${k}`] as [string, string]) : []), ...(owned.length > 1 ? [['all', '/all'] as [string, string]] : []), ...(me.isAdmin ? [['admin', '/admin'] as [string, string]] : [])];
-  const p = { id: cur?.id, refresh: load };
-  return <div className="mx-auto max-w-[1320px] md:grid md:grid-cols-[236px_minmax(0,1fr)]">
-    <header className="flex items-center gap-4 border-line bg-white px-4 py-3 max-md:border-b md:sticky md:top-0 md:h-dvh md:flex-col md:items-stretch md:gap-5 md:border-r md:bg-transparent md:py-6"><p className="font-head text-xl font-bold whitespace-nowrap">{brand.shortName}</p>
-      {base && <select aria-label={w.common.chooseBusiness} className="min-w-0 max-md:flex-1" value={cur?.id ?? ''} onChange={e => go(e.target.value === '+' ? '/new' : `/b/${e.target.value}/${cur ? page : 'home'}`)}>{!cur && <option value="" disabled>{w.common.chooseBusiness}</option>}{list.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}<option value="+">{w.create.another}</option></select>}
-      <nav className="z-10 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:flex max-md:border-t max-md:border-line max-md:bg-white max-md:px-1 max-md:pb-[max(6px,env(safe-area-inset-bottom))] md:grid md:gap-1">{links.map(([k, to]) => <NavLink key={k} to={to} className={({ isActive }) => `flex items-center rounded-lg font-semibold max-md:min-h-14 max-md:min-w-0 max-md:flex-1 max-md:flex-col max-md:gap-0.5 max-md:pt-1.5 max-md:text-center max-md:text-[13px] max-md:leading-tight max-md:font-medium md:min-h-11 md:gap-3 md:px-3 ${isActive ? 'text-brand md:bg-brand-soft' : 'text-quiet'}`}><svg viewBox="0 0 24 24" className="w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICON[k]} /></svg>{(w.nav as any)[k]}</NavLink>)}</nav>
-      {brand.signature && <p className="mt-auto text-sm text-quiet max-md:hidden">{brand.signature}</p>}</header>
-    <main className="grid content-start gap-6 px-4 pt-6 pb-28 md:px-10 md:py-9" key={pathname}>{area === 'new' ? <CreateBusiness done={open} /> : area === 'all' ? <All workspace={me.workspace} refresh={load} /> : area === 'admin' ? <Suspense fallback={<Loading />}><Admin /></Suspense> : page === 'content' ? <Content id={cur!.id} sub={sub} /> : page === 'calendar' ? <Calendar id={cur!.id} /> : page === 'media' ? <Media id={cur!.id} /> : page === 'business' ? <Business {...p} /> : page === 'settings' ? <Settings {...p} /> : <Home {...p} />}</main></div>;
+  const base = cur ?? list[0], p = { id: cur?.id, refresh: load }, showAll = owned.length > 1, name = me.profile?.full_name || '', bid = base?.id as string | undefined;
+  const side: [string, string][] = ['home', 'content', 'calendar', 'media', 'business', 'settings'].map(k => [k, w.nav[k as keyof typeof w.nav]]), tabs: [string, string][] = ['home', 'content', 'calendar', 'media', 'more'].map(k => [k, w.nav[k as keyof typeof w.nav]]);
+  const switcher = base && <label className="relative block min-w-0"><span className="sr-only">{w.common.chooseBusiness}</span><Icon name="business" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-brand" />
+    <select className="pl-9! font-semibold" value={cur?.id ?? ''} onChange={e => go(e.target.value === '+' ? '/new' : `/b/${e.target.value}/${cur && page !== 'more' ? page : 'home'}`)}>{!cur && <option value="" disabled>{w.common.chooseBusiness}</option>}{list.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}<option value="+">+ {w.create.another}</option></select></label>;
+  return <div className="min-h-dvh md:grid md:grid-cols-[264px_minmax(0,1fr)]">
+    <aside className="hidden border-r border-line bg-white md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:gap-6 md:px-5 md:py-6"><NavLink to={bid ? `/b/${bid}/home` : '/'} aria-label={w.nav.home}><Logo /></NavLink>{switcher}
+      <nav className="grid gap-1">{bid && side.map(([k, label]) => <NavItem key={k} k={k} to={`/b/${bid}/${k}`} id={bid} label={label} />)}{(showAll || me.isAdmin) && <hr className="my-2 border-line" />}{showAll && <NavItem k="all" to="/all" label={w.nav.all} />}{me.isAdmin && <NavItem k="admin" to="/admin" label={w.nav.admin} />}</nav>
+      <div className="mt-auto flex items-center gap-3 rounded-2xl border border-line p-3"><span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-soft font-head font-bold text-brand">{initial(name)}</span><span className="min-w-0 flex-1 truncate font-semibold">{name || '—'}</span>
+        <button className="grid size-10 place-items-center rounded-xl text-quiet transition-colors hover:bg-bad-soft hover:text-bad" onClick={() => auth.signOut()} aria-label={w.auth.out} title={w.auth.out}><Icon name="logout" /></button></div></aside>
+    <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-white/90 px-4 py-2.5 backdrop-blur md:hidden"><NavLink to={bid ? `/b/${bid}/home` : '/'} aria-label={w.nav.home} className="flex shrink-0 items-center gap-2"><Mark className="size-8" /><span className="font-head text-[0.95rem] leading-none font-extrabold tracking-tight">EM Social <span className="text-violet">AI</span></span></NavLink><div className="ml-auto w-[46%] min-w-0">{switcher}</div></header>
+    <main className="page-in mx-auto grid w-full max-w-[1120px] content-start gap-6 px-4 pt-5 pb-28 md:px-10 md:py-9" key={pathname}><Suspense fallback={<Loading />}>
+      {area === 'new' ? <CreateBusiness done={open} /> : area === 'all' ? <All workspace={me.workspace} refresh={load} /> : area === 'admin' ? <Admin /> : page === 'content' ? <Content id={cur!.id} sub={sub} /> : page === 'calendar' ? <Calendar id={cur!.id} /> : page === 'media' ? <Media id={cur!.id} />
+        : page === 'business' ? <Business {...p} id={cur!.id} /> : page === 'settings' ? <Settings {...p} id={cur!.id} /> : page === 'more' ? <More id={cur!.id} me={me} showAll={showAll} /> : <Home id={cur!.id} />}</Suspense></main>
+    {bid && <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">{tabs.map(([k, label]) => <NavItem key={k} k={k} tab to={`/b/${bid}/${k}`} id={bid} label={label} />)}</nav>}</div>;
 }
+const All = lazy(() => chunks.pages().then(m => ({ default: m.All })));
 const root = createRoot(document.getElementById('root')!);
-const boot = () => init().then(() => root.render(<StrictMode><BrowserRouter><App /></BrowserRouter></StrictMode>), e => root.render(<Frame><Loading error={e.message} retry={boot} /></Frame>));
+const show = () => root.render(<StrictMode><BrowserRouter><App /></BrowserRouter></StrictMode>);
+// With details saved from last time the app opens at once and checks in the background; otherwise it waits for its settings first.
+const boot = () => { const ready = init(); if (savedMe()) show(); else ready.then(show, e => root.render(<Frame><Loading error={e.message} retry={boot} /></Frame>)); ready.catch(() => {}); };
 boot();

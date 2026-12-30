@@ -91,18 +91,20 @@ export async function mediaPublicRoutes(app: FastifyInstance, cfg: Config, db: D
 }
 
 export async function mediaRoutes(s: FastifyInstance, cfg: Config, db: Db, env: Record<string, string | undefined>) {
-  const key = linkKey(env, cfg), user = <T>(r: FastifyRequest, fn: Parameters<typeof db.asUser<T>>[1]) => db.asUser<T>(r.session.userId, fn);
+  const key = linkKey(env, cfg), user = <T>(r: FastifyRequest, fn: Parameters<typeof db.asUser<T>>[1]) => db.asUser<T>(r.session.userId, fn, r.method === 'GET');
   const gone = () => new Problem(404, 'We could not find that, or you do not have access to it.');
   const cap = Number(env.MEDIA_LIMIT_MB) > 0 ? Number(env.MEDIA_LIMIT_MB) * 1024 * 1024 : LIMITS.storage;
   const link = (id: string, seconds = 900) => mediaLink(key, '', id, seconds);   // relative: works on whatever address the app is opened at
   // Signed-in area. Raw file bodies, one file per request.
   s.addContentTypeParser(TYPES, { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
   s.get('/api/businesses/:id/media', async r => { const { id } = z.object({ id: z.uuid() }).parse(r.params);
-    return user(r, async q => { if (!(await q('select 1 from organizations where id = $1', [id])).length) throw gone();
+    return user(r, async q => {
       const rows = await q(`select a.id, a.media_type, a.bytes, a.width, a.height, a.duration_ms, a.user_note, a.original_name, a.created_at,
-          (select count(*)::int from content_assets ca where ca.asset_id = a.id) as used from media_assets a where a.organization_id = $1 and a.purpose = 'library' and a.status = 'ready' order by a.created_at desc limit 500`, [id]);
-      const used = Number((await q(`select coalesce(sum(bytes),0) b from media_assets where organization_id = $1`, [id]))[0].b);
-      return { items: rows.map(x => ({ ...x, bytes: Number(x.bytes), url: link(x.id) })), used_bytes: used, limit_bytes: cap }; }); });
+          (select count(*)::int from content_assets ca where ca.asset_id = a.id) as used,
+          (select coalesce(sum(bytes),0) from media_assets t where t.organization_id = $1) as used_bytes from media_assets a where a.organization_id = $1 and a.purpose = 'library' and a.status = 'ready' order by a.created_at desc limit 500`, [id]);
+      let used = rows.length ? Number(rows[0].used_bytes) : 0;
+      if (!rows.length) { if (!(await q('select 1 from organizations where id = $1', [id])).length) throw gone(); used = Number((await q(`select coalesce(sum(bytes),0) b from media_assets where organization_id = $1`, [id]))[0].b); }
+      return { items: rows.map(({ used_bytes: _u, ...x }) => ({ ...x, bytes: Number(x.bytes), url: link(x.id) })), used_bytes: used, limit_bytes: cap }; }); });
   s.post('/api/businesses/:id/media', { bodyLimit: LIMITS.video + 1024 * 1024, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async r => {
     const { id } = z.object({ id: z.uuid() }).parse(r.params), qs = z.object({ name: z.string().max(200).default(''), rights: z.string().optional() }).parse(r.query);
     if (qs.rights !== '1') throw new Problem(400, 'Please confirm that you own these files or have permission to use them, including from people shown.');

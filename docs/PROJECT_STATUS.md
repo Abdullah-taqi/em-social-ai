@@ -81,3 +81,10 @@ The owner approved the plan without choosing between these, so the recommendatio
 - EM Social AI has its own database and code, separate from Export Media.
 
 **Still needs an answer:** which registered business will own the Meta app.
+
+## 30 December 2026, evening: redesign and speed (UX-*, BRA-3)
+- Name rule: the app is always called "EM Social AI", never shortened. Updated in the brand guide, customer guide, manifest, sign-in, sidebar and Instagram result page.
+- New logo (indigo tile with "EM" and a small violet dot), new sign-in with brand panel, desktop sidebar, phone top bar plus bottom tabs (Home, Content, Calendar, Media, More), new Home dashboard with stat tiles and a progress checklist, page transitions and skeleton loaders (reduced-motion respected).
+- Speed: the slowest cause was distance (Render in Singapore, Supabase in Frankfurt, about 170 ms each way) multiplied by many database round trips per request. Requests now use one or two trips (simulated: sign-in data 3.4 s to 0.35 s, pages about 1.0 s to 0.35 s). Screens load as small separate files, are fetched in the background after sign-in, and data is fetched when you hover or touch a menu item. Settings are inside the page itself, files are cached for a year and pre-compressed (575 KB to 145 KB).
+- Still owner actions for speed: Render free plan sleeps after idle (about 50 s to wake) so move to a paid plan; recommend Render in Frankfurt next to Supabase (changes the app address, so Meta and Supabase redirect addresses must be updated).
+- Checks: typecheck, 64 tests, database tests, docs check and build all pass. Not yet checked on the live site.

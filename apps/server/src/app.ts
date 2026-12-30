@@ -1,6 +1,6 @@
-import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import helmet from '@fastify/helmet'; import rateLimit from '@fastify/rate-limit'; import fastifyStatic from '@fastify/static';
-import { createHash, randomBytes } from 'node:crypto'; import { existsSync } from 'node:fs'; import { fileURLToPath } from 'node:url';
+import { createHash, randomBytes } from 'node:crypto'; import { existsSync, readFileSync } from 'node:fs'; import { join } from 'node:path'; import { fileURLToPath } from 'node:url';
 import { z, ZodError } from 'zod';
 import { mediaPublicRoutes, mediaRoutes } from './media.ts'; import { makeAuth, type Session } from './auth.ts'; import type { Config } from './config.ts'; import type { Db } from './db.ts'; import { adminRoutes } from './admin.ts'; import { dbTokenStore, phase0Routes } from './phase0.ts'; import { contentRoutes } from './content.ts'; import { instagramRoutes } from './instagram.ts'; import type { CallbackHandler } from './callbacks.ts';
 
@@ -47,20 +47,28 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
   });
   await app.register(async s => {
     signedIn(s);
-    const user = <T>(r: FastifyRequest, fn: Parameters<typeof db.asUser<T>>[1]) => db.asUser<T>(r.session.userId, fn);
+    const user = <T>(r: FastifyRequest, fn: Parameters<typeof db.asUser<T>>[1]) => db.asUser<T>(r.session.userId, fn, r.method === 'GET');
 
-    s.get('/api/me', async r => {
-      const [profile] = await user(r, async q => { const [{ s }] = await q('select ensure_profile($1) s', [r.session.name ?? null]); if (s !== 'active') throw new Problem(403, 'Your account is on hold. Please contact support.'); return q('select id, full_name from profiles where id = $1', [r.session.userId]); });
-      const businesses = await user(r, q => q(`select o.id, o.name, o.status, o.publishing_paused, o.workspace_id, exists(select 1 from workspace_members m where m.workspace_id = o.workspace_id and m.user_id = $1) as is_owner from organizations o order by o.created_at`, [r.session.userId]));
-      const workspaces = await user(r, q => q('select id, name, status, publishing_paused from workspaces'));
-      const [a] = await db.asService(q => q('select 1 from platform_admins where user_id = $1', [r.session.userId]));
-      return { profile, businesses, workspace: workspaces[0] ?? null, isAdmin: !!a };
+    s.get('/api/me', async r => {   // one trip for the profile, businesses and workspace; the admin check runs at the same time
+      const [mine, a] = await Promise.all([
+        user(r, async q => {
+          const sql = (first: boolean) => `select ${first ? `ensure_profile($2)` : `(select status from profiles where id = $1)`} as status, (select to_jsonb(p) from (select id, full_name from profiles where id = $1) p) as profile,
+            (select coalesce(jsonb_agg(to_jsonb(b) - 'created_at' order by b.created_at), '[]'::jsonb) from (select o.id, o.name, o.status, o.publishing_paused, o.workspace_id, o.created_at,
+               exists(select 1 from workspace_members m where m.workspace_id = o.workspace_id and m.user_id = $1) as is_owner from organizations o) b) as businesses,
+            (select to_jsonb(w) from (select id, name, status, publishing_paused from workspaces limit 1) w) as workspace`;
+          let [m] = await q(sql(true), [r.session.userId, r.session.name ?? null]);
+          if (!m.profile) [m] = await q(sql(false), [r.session.userId]);   // only the very first time: the profile was just created
+          if (m.status !== 'active') throw new Problem(403, 'Your account is on hold. Please contact support.'); return m; }),
+        db.asService(q => q('select 1 from platform_admins where user_id = $1', [r.session.userId]), true)]);
+      return { profile: mine.profile, businesses: mine.businesses, workspace: mine.workspace ?? null, isAdmin: a.length > 0 };
     });
     s.post('/api/businesses', async r => { const b = business.parse(r.body); return user(r, async q => (await q('select create_business($1,$2,$3,$4,$5,$6) id', [b.name, b.products, b.region, b.country, b.goal, b.timezone]))[0]); });
     s.get('/api/businesses', async r => user(r, q => q(`select o.id, o.name, o.status, o.publishing_paused, p.name as plan, sub.status as plan_status, sub.trial_ends_at,
         (select count(*)::int from social_accounts a where a.organization_id = o.id and a.status = 'connected') as connected,
         (select count(*)::int from social_accounts a where a.organization_id = o.id and a.status = 'needs_reconnect') as reconnect,
         (select count(*)::int from content_items c where c.organization_id = o.id and c.status = 'pending_approval') as waiting,
+        (select count(*)::int from content_items c where c.organization_id = organizations.id and c.status in ('scheduled','publishing')) as scheduled,
+        (select count(*)::int from content_items c where c.organization_id = organizations.id and c.status = 'published') as published,
         (select count(*)::int from content_items c where c.organization_id = o.id and c.status = 'scheduled') as scheduled,
         (select count(*)::int from content_items c where c.organization_id = o.id and c.status in ('failed','needs_review')) as attention,
         (select min(c.scheduled_at) from content_items c where c.organization_id = o.id and c.status = 'scheduled') as next_post
@@ -73,10 +81,10 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
         (select count(*)::int from social_accounts a where a.organization_id = organizations.id and a.status = 'connected') as connected,
         (select count(*)::int from media_assets a where a.organization_id = organizations.id and a.purpose = 'library') as photos,
         (select count(*)::int from content_items c where c.organization_id = organizations.id and c.status = 'pending_approval') as waiting,
-        exists(select 1 from content_feedback f where f.organization_id = organizations.id and f.action = 'approved') as has_approved from organizations where id = $1`, [o, r.session.userId]);
+        exists(select 1 from content_feedback f where f.organization_id = organizations.id and f.action = 'approved') as has_approved,
+        (select to_jsonb(x) from (select p.name, s.status, s.price_paise::int, s.trial_ends_at from subscriptions s join plans p on p.id = s.plan_id where s.organization_id = organizations.id) x) as plan from organizations where id = $1`, [o, r.session.userId]);
       if (!b) throw new Problem(404, 'We could not find that, or you do not have access to it.');
-      const [plan] = await q(`select p.name, s.status, s.price_paise::int, s.trial_ends_at from subscriptions s join plans p on p.id = s.plan_id where s.organization_id = $1`, [o]);
-      return { ...b, plan: plan ?? null };
+      return { ...b, plan: b.plan ?? null };
     }); });
     s.patch('/api/businesses/:id', async r => { const { id: o } = id.parse(r.params), b = edit.parse(r.body), k = Object.keys(b); if (!k.length) throw new Problem(400, 'Nothing to save.');
       if (b.timezone && !Intl.supportedValuesOf('timeZone').concat('Asia/Kolkata', 'UTC').includes(b.timezone)) throw new Problem(400, 'Please choose a time zone from the list.');
@@ -102,7 +110,14 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
   await phase0Routes(app, process.env, fetch, undefined, dbTokenStore(db), callbacks);
   await instagramRoutes(app, cfg, db, opts.env ?? process.env, opts.fetchImpl ?? fetch, callbacks, signedIn);   // Phase 0 only: stays off unless PHASE0_KEY and the META_* settings are set
   const dist = fileURLToPath(new URL('../../web/dist', import.meta.url));
-  if (existsSync(dist)) await app.register(fastifyStatic, { root: dist });
-  app.setNotFoundHandler((req, reply) => req.method === 'GET' && !req.url.startsWith('/api/') && existsSync(dist) ? reply.sendFile('index.html') : reply.status(404).send({ message: 'Not found.' }));
+  if (existsSync(dist)) {
+    // The page itself carries the app's settings (no extra trip), is never cached, and is sent at once from memory.
+    const html = readFileSync(join(dist, 'index.html'), 'utf8').replace('__CFG__', JSON.stringify({ mode: cfg.mode, supabaseUrl: cfg.supabaseUrl, supabaseAnonKey: cfg.supabaseAnonKey }).replace(/</g, '\\u003c'));
+    const page = (reply: FastifyReply) => reply.header('cache-control', 'no-cache').type('text/html; charset=utf-8').send(html);
+    // Files named with a fingerprint never change, so browsers keep them for a year; compressed copies are made at build time.
+    await app.register(fastifyStatic, { root: dist, index: false, preCompressed: true, setHeaders: (res, path) => { res.header('cache-control', path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=86400'); } });
+    app.get('/', async (_r, reply) => page(reply));
+    app.setNotFoundHandler((req, reply) => req.method === 'GET' && !req.url.startsWith('/api/') && !req.url.startsWith('/m/') ? page(reply) : reply.status(404).send({ message: 'Not found.' }));
+  } else app.setNotFoundHandler((_r, reply) => reply.status(404).send({ message: 'Not found.' }));
   return app;
 }

@@ -9,7 +9,7 @@ import { configFromEnv, makeClient } from './meta.mjs'; import { keyRingFromEnv,
 const REQUIRED = ['instagram_basic', 'instagram_content_publish', 'instagram_manage_insights'];
 const META = ['META_APP_ID', 'META_APP_SECRET', 'META_LOGIN_CONFIG_ID', 'META_REDIRECT_URI', 'META_GRAPH_VERSION'];
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
-const page = (m: string) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EM Social</title><body style="font-family:system-ui,sans-serif;max-width:34rem;margin:2rem auto;padding:0 1rem;line-height:1.5"><p>${m}</p>`;
+const page = (m: string) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EM Social AI</title><body style="font-family:system-ui,sans-serif;max-width:34rem;margin:2rem auto;padding:0 1rem;line-height:1.5"><p>${m}</p>`;
 export const instagramReady = (env: Record<string, string | undefined>) => META.every(k => env[k]?.trim()) && !!keyRingFromEnv(env);
 
 export async function instagramRoutes(app: FastifyInstance, cfg: Config, db: Db, env: Record<string, string | undefined>, fetchImpl: typeof fetch, callbacks: CallbackHandler[], authed: (s: FastifyInstance) => void) {
@@ -59,7 +59,7 @@ export async function instagramRoutes(app: FastifyInstance, cfg: Config, db: Db,
 
   await app.register(async s => {
     authed(s);
-    const user = <T>(r: FastifyRequest, fn: Parameters<typeof db.asUser<T>>[1]) => db.asUser<T>(r.session.userId, fn);
+    const user = <T>(r: FastifyRequest, fn: Parameters<typeof db.asUser<T>>[1]) => db.asUser<T>(r.session.userId, fn, r.method === 'GET');
     const gone = () => new Problem(404, 'We could not find that, or you do not have access to it.');
     s.get('/api/businesses/:id/instagram', async r => { const { id } = z.object({ id: z.uuid() }).parse(r.params);
       return user(r, async q => { if (!(await q('select 1 from organizations where id = $1', [id])).length) throw gone();

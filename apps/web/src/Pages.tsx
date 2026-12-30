@@ -1,14 +1,6 @@
 import { useState, type FormEvent } from 'react'; import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { api, auth } from './api.ts'; import { day, Field, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts';
+import { api, auth } from './api.ts'; import { day, Field, Icon, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts';
 type P = { id: string; refresh: () => void };
-export function Home({ id }: P) {
-  const { data: b, error, reload } = useApi(`/businesses/${id}`), t = w.home; if (!b) return <Loading error={error} retry={reload} />;
-  const held = b.status !== 'active', paused = b.publishing_paused || b.workspace_paused, waiting = b.waiting > 0 && !paused;
-  const steps: [string, boolean, string?][] = [[w.create.go.replace('Create my', 'Create your'), true], [w.nav.business + ': ' + t.details.toLowerCase(), !!b.description, `/b/${id}/business`], ['Connect Instagram', b.connected > 0, `/b/${id}/settings`], ['Add photos and videos', b.photos > 0, `/b/${id}/media`], ['Approve your first week', !!b.has_approved, `/b/${id}/content`]];
-  return <><section className="grid gap-4 rounded-3xl bg-brand p-7 text-white sm:p-10"><h1 className="max-w-2xl sm:text-4xl">{held ? t.held : b.workspace_paused ? t.pausedAll : paused ? t.paused : waiting ? `${b.waiting} ${b.waiting === 1 ? t.waitingOne : t.waitingMany}` : !b.description ? t.details : `${b.name} ${t.ready}`}</h1><p className="max-w-xl">{held ? b.status_reason : paused ? t.pausedLine : waiting ? t.waitingLine : !b.description ? t.detailsLine : t.connectLine}</p>
-    {!held && <Link className="btn justify-self-start border-0 text-brand" to={paused ? (b.workspace_paused ? '/all' : `/b/${id}/settings`) : waiting ? `/b/${id}/content` : `/b/${id}/business`}>{paused ? w.settings.resume : waiting ? t.reviewPosts : b.description ? w.business.title : t.details}</Link>}</section>
-    <section className="card"><h2>{t.steps}</h2><ol className="mt-3 divide-y divide-line">{steps.map(([s, ok, to]) => <li key={s} className="flex min-h-12 items-center justify-between gap-3 py-2"><span className={ok ? 'text-quiet' : 'font-semibold'}>{to && !ok ? <Link className="link" to={to}>{s}</Link> : s}</span>{ok ? <Tag tone="good">{t.done}</Tag> : !to && <Tag>{t.soon}</Tag>}</li>)}</ol></section></>;
-}
 export function Business({ id, refresh }: P) {
   const { data: b, error, reload } = useApi(`/businesses/${id}`), a = useAction(), [saved, setSaved] = useState(false), t = w.business; if (!b) return <Loading error={error} retry={reload} />;
   const zones = [...new Set([b.timezone, 'Asia/Kolkata', ...Intl.supportedValuesOf('timeZone')])];
@@ -56,4 +48,11 @@ function Instagram({ id, can }: { id: string; can: boolean }) {
         {can && (ask === x.id ? <span className="flex flex-wrap items-center gap-2"><span>{t.sure}</span><button className="btn btn-bad" disabled={a.busy} onClick={() => a.run(() => api(`/instagram/accounts/${x.id}/disconnect`, 'POST')).then(() => { setAsk(''); reload(); })}>{t.yes}</button><button className="btn" onClick={() => setAsk('')}>{t.no}</button></span> : <span className="flex gap-2">{!(x.status === 'connected' && x.connection_status === 'active') && <button className="btn btn-main" disabled={a.busy || !data.available} onClick={go}>{t.reconnect}</button>}<button className="btn" onClick={() => setAsk(x.id)}>{t.disconnect}</button></span>)}</li>)}</ul>}
       {!data.available ? <p className="text-quiet">{t.off}</p> : <p className="text-quiet">{t.line}</p>}<Problem error={a.error} />
       {can && data.available && <button className="btn btn-main justify-self-start" disabled={a.busy} onClick={go}>{a.busy ? t.going : data.accounts.length ? t.another : t.connect}</button>}</>}</section>;
+}
+
+/** The phone menu: everything that is not in the bottom bar. */
+export function More({ id, me, showAll }: { id: string; me: any; showAll: boolean }) {
+  const t = w.more, rows: [string, string, string][] = [['business', w.nav.business, `/b/${id}/business`], ['settings', w.nav.settings, `/b/${id}/settings`], ...(showAll ? [['all', w.nav.all, '/all'] as [string, string, string]] : []), ...(me.isAdmin ? [['admin', w.nav.admin, '/admin'] as [string, string, string]] : [])];
+  return <><div><h1>{t.title}</h1><p className="mt-1 text-quiet">{t.line}</p></div><ul className="card divide-y divide-line p-0 md:max-w-lg">{rows.map(([k, label, to]) => <li key={k}><Link to={to} className="flex min-h-14 items-center gap-3 px-4 transition-colors hover:bg-brand-soft"><span className="grid size-9 place-items-center rounded-xl bg-brand-soft text-brand"><Icon name={k} /></span><span className="flex-1 font-semibold">{label}</span><Icon name="chevron" className="size-5 text-quiet" /></Link></li>)}
+    <li><button className="flex min-h-14 w-full items-center gap-3 px-4 text-left transition-colors hover:bg-bad-soft" onClick={() => auth.signOut()}><span className="grid size-9 place-items-center rounded-xl bg-bad-soft text-bad"><Icon name="logout" /></span><span className="flex-1 font-semibold text-bad">{w.auth.out}</span></button></li></ul></>;
 }

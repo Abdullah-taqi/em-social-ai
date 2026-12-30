@@ -1,9 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { brand } from '@em/core'; import { api, auth } from './api.ts'; import { Field, Problem, useAction } from './ui.tsx'; import { w } from './words.ts';
+import { brand } from '@em/core'; import { api, auth } from './api.ts'; import { Field, Icon, Logo, Problem, useAction } from './ui.tsx'; import { w } from './words.ts';
 const vals = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>; };
-export const Frame = ({ children }: { children: ReactNode }) => <div className="min-h-dvh lg:grid lg:grid-cols-2">
-  <div className="flex flex-col justify-between gap-6 bg-brand px-6 py-8 text-white lg:p-14"><p className="font-head text-2xl font-bold">{brand.name}</p><p className="font-head text-3xl font-bold leading-tight lg:text-5xl">{brand.tagline}</p>{brand.signature && <p className="hidden lg:block">{brand.signature}</p>}</div>
-  <main className="mx-auto grid w-full max-w-md content-center gap-6 px-5 py-10">{children}</main></div>;
+export const Frame = ({ children }: { children: ReactNode }) => <div className="min-h-dvh lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+  <section className="relative isolate flex flex-col justify-between gap-8 overflow-hidden bg-brand px-6 py-7 text-white lg:p-14">
+    <span aria-hidden className="pointer-events-none absolute -top-24 -right-16 -z-10 size-72 rounded-full bg-white/10 lg:size-[26rem]" /><span aria-hidden className="pointer-events-none absolute -bottom-28 left-10 -z-10 size-64 rounded-full bg-violet/45 lg:size-96" style={{ animation: 'float 9s ease-in-out infinite' }} />
+    <Logo light /><div className="grid gap-5"><h1 className="max-w-lg text-balance font-head text-3xl leading-[1.1] font-extrabold tracking-tight text-white lg:text-5xl">{brand.tagline}</h1><p className="text-lg font-semibold text-white/80">{brand.secondaryTagline}</p>
+      <ul className="hidden gap-3 lg:grid">{w.brandPanel.map((x, i) => <li key={x} className="rise flex items-start gap-3 text-white/90" style={{ '--i': i + 2 } as any}><span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-white/20"><Icon name="check" className="size-3.5" /></span>{x}</li>)}</ul></div>
+    <p className="hidden text-sm text-white/70 lg:block">{brand.name}</p></section>
+  <main className="page-in mx-auto grid w-full max-w-md content-center gap-6 px-5 py-10">{children}</main></div>;
 export function SignIn({ note }: { note?: string }) {
   const [view, setView] = useState<'in' | 'up' | 'reset'>(note ? 'up' : 'in'), [msg, setMsg] = useState(''), a = useAction(), t = w.auth;
   const go = (v: typeof view) => { setView(v); setMsg(''); };
@@ -14,7 +18,7 @@ export function SignIn({ note }: { note?: string }) {
       <Field label={t.email} name="email" type="email" autoComplete="email" required bad={a.bad('email')} />
       {view !== 'reset' && <Field label={t.password} name="password" type="password" minLength={8} required autoComplete={view === 'up' ? 'new-password' : 'current-password'} hint={view === 'up' ? t.hint : undefined} bad={a.bad('password')} />}
       <Problem error={a.error} /><button className="btn btn-main" disabled={a.busy}>{{ in: t.in, up: t.up, reset: t.send }[view]}</button></form>}
-    {!auth.isLocal() && view !== 'reset' && <button className="btn" onClick={() => a.run(auth.google)}>{t.google}</button>}
+    {!auth.isLocal() && view !== 'reset' && <><div className="flex items-center gap-3 text-sm text-quiet"><hr className="flex-1 border-line" />or<hr className="flex-1 border-line" /></div><button className="btn" onClick={() => a.run(auth.google)}><svg aria-hidden viewBox="0 0 24 24" className="size-5"><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-4.9 3.4-8.4z"/><path fill="#34A853" d="M12 24c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.3 1.1-3.9 1.1-3 0-5.5-2-6.4-4.7H1.8v3A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.6 14.7a7.2 7.2 0 0 1 0-4.6v-3H1.8a12 12 0 0 0 0 10.7z"/><path fill="#EA4335" d="M12 4.8c1.7 0 3.2.6 4.4 1.7l3.3-3.3A12 12 0 0 0 1.8 7.1l3.8 3A7.200 7.200 0 0 1 12 4.8z"/></svg>{t.google}</button></>}
     <div className="flex flex-wrap gap-x-6"><button className="link" onClick={() => go(view === 'in' ? 'up' : 'in')}>{view === 'in' ? t.needOne : t.haveOne}</button>{view === 'in' && !auth.isLocal() && <button className="link" onClick={() => go('reset')}>{t.forgot}</button>}</div>
     {auth.isLocal() && <p className="text-sm text-quiet">{t.local}</p>}</Frame>;
 }

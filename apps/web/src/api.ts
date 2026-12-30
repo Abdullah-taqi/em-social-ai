@@ -1,7 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { w } from './words.ts';
 export class ApiError extends Error { status: number; fields?: string[]; constructor(s: number, m: string, f?: string[]) { super(m); this.status = s; this.fields = f; } }
-let sb: SupabaseClient | null = null, mode: 'local' | 'supabase' = 'local';
+let sb: SupabaseClient | null = null, mode: 'local' | 'supabase' = 'local', ready: Promise<void> = Promise.resolve();
+// What the last page view showed, kept on this device so the app opens at once while the latest is fetched. Cleared on sign-out.
+const ME = 'em-social-me', cache = new Map<string, { data: unknown; at: number }>();
+export const savedMe = () => { try { return JSON.parse(localStorage.getItem(ME) ?? 'null'); } catch { return null; } };
+export const saveMe = (m: unknown) => { try { localStorage.setItem(ME, JSON.stringify(m)); } catch { /* storage full or blocked: the app still works */ } };
+export const peek = <T = any>(path: string) => cache.get(path) as { data: T; at: number } | undefined;
+/** Starts fetching a page's data before it is opened, so the click feels instant. */
+export const prefetch = (path: string) => { const c = cache.get(path); if (!c || Date.now() - c.at > 15_000) api(path).catch(() => {}); };
 const KEY = 'em-social-dev-session', listeners = new Set<() => void>();
 export const onAuth = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 const changed = () => listeners.forEach(f => f());
@@ -11,9 +18,10 @@ async function raw(path: string, method = 'GET', body?: unknown, token?: string 
   catch { throw new ApiError(0, w.common.offline); }
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new ApiError(r.status, j.message ?? w.common.offline, j.fields); return j;
 }
-export const getToken = async () => sb ? (await sb.auth.getSession()).data.session?.access_token ?? null : localStorage.getItem(KEY);
+export const getToken = async () => { await ready; return getTokenNow(); };
+const getTokenNow = async () => sb ? (await sb.auth.getSession()).data.session?.access_token ?? null : localStorage.getItem(KEY);
 export async function api<T = any>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  try { return await raw(path, method, body, await getToken()); }
+  try { const d = await raw(path, method, body, await getToken()); if (method === 'GET') cache.set(path, { data: d, at: Date.now() }); else cache.clear(); return d; }   // any change makes everything seen so far stale
   catch (e) { if (e instanceof ApiError && e.status === 401) { await auth.signOut(); } throw e; }
 }
 /** Sends one file as it is (not wrapped in JSON). */
@@ -24,8 +32,10 @@ export async function upload<T = any>(path: string, file: File): Promise<T> {
   const j = await r.json().catch(() => ({})); if (r.status === 401) await auth.signOut(); if (!r.ok) throw new ApiError(r.status, j.message ?? w.common.offline, j.fields); return j;
 }
 export let recovering = false;
-export async function init() {
-  const c = await raw('/config'); mode = c.mode;
+export function init() { return ready = start(); }
+async function start() {
+  // The server puts the settings inside the page, so there is no extra trip to ask for them
+  let c: any; try { c = JSON.parse(document.getElementById('cfg')?.textContent ?? ''); } catch { c = null; } c ??= await raw('/config'); mode = c.mode;
   if (mode === 'supabase') { const { createClient } = await import('@supabase/supabase-js'); sb = createClient(c.supabaseUrl, c.supabaseAnonKey, { auth: { flowType: 'pkce' } });
     sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') recovering = true; if (['SIGNED_IN', 'SIGNED_OUT', 'PASSWORD_RECOVERY'].includes(ev)) setTimeout(changed); }); }
 }
@@ -39,5 +49,5 @@ export const auth = {
   async google() { fail((await sb!.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.href } })).error); },
   async reset(email: string) { fail((await sb!.auth.resetPasswordForEmail(email, { redirectTo: location.origin })).error); },
   async newPassword(password: string) { fail((await sb!.auth.updateUser({ password })).error); recovering = false; changed(); },
-  async signOut() { if (sb) await sb.auth.signOut({ scope: 'local' }); localStorage.removeItem(KEY); changed(); },
+  async signOut() { cache.clear(); localStorage.removeItem(ME); await ready; if (sb) await sb.auth.signOut({ scope: 'local' }); localStorage.removeItem(KEY); changed(); },
 };

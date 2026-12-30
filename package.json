@@ -11,7 +11,7 @@
   },
   "scripts": {
     "dev": "concurrently -k -n server,web \"npm run dev -w @em/server\" \"npm run dev -w @em/web\"",
-    "build": "npm run build -w @em/web",
+    "build": "npm run build -w @em/web && node tools/precompress.mjs",
     "start": "node apps/server/src/main.ts",
     "make-admin": "node apps/server/src/make-admin.ts",
     "typecheck": "tsc -p apps/server && tsc -p apps/web",

@@ -21,16 +21,16 @@ const SELECT = `select c.id, c.organization_id, c.format, c.status, c.scheduled_
 
 export async function contentRoutes(s: FastifyInstance, db: Db, cfg: Config, env: Record<string, string | undefined>, afterPostNow?: () => void) {
   const key = linkKey(env, cfg);
-  const user = <T>(r: FastifyRequest, fn: Parameters<typeof db.asUser<T>>[1]) => db.asUser<T>(r.session.userId, fn);
+  const user = <T>(r: FastifyRequest, fn: Parameters<typeof db.asUser<T>>[1]) => db.asUser<T>(r.session.userId, fn, r.method === 'GET');
   const gone = () => new Problem(404, 'We could not find that, or you do not have access to it.');
 
   s.get('/api/businesses/:id/content', async r => { const { id } = z.object({ id: uid }).parse(r.params), { filter } = z.object({ filter: z.enum(['waiting', 'all']).default('waiting') }).parse(r.query);
-    return user(r, async q => { if (!(await q('select 1 from organizations where id = $1', [id])).length) throw gone();
-      return q(`${SELECT} where c.organization_id = $1 ${filter === 'waiting' ? `and c.status = 'pending_approval'` : ''} order by coalesce(c.scheduled_at, c.created_at), c.created_at limit 200`, [id]); }); });
+    return user(r, async q => { const rows = await q(`${SELECT} where c.organization_id = $1 ${filter === 'waiting' ? `and c.status = 'pending_approval'` : ''} order by coalesce(c.scheduled_at, c.created_at), c.created_at limit 200`, [id]);
+      if (!rows.length && !(await q('select 1 from organizations where id = $1', [id])).length) throw gone(); return rows; }); });   // the existence check only runs when nothing came back
   // Week or month grid: first day (business-local) and number of days
   s.get('/api/businesses/:id/calendar', async r => { const { id } = z.object({ id: uid }).parse(r.params), p = z.object({ start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), days: z.coerce.number().int().min(1).max(42) }).parse(r.query);
-    return user(r, async q => { if (!(await q('select 1 from organizations where id = $1', [id])).length) throw gone();
-      return q(`${SELECT} where c.organization_id = $1 and c.status <> 'rejected' and c.scheduled_at >= ${LOCAL('$2::date', '$1')} and c.scheduled_at < ${LOCAL(`$2::date + $3::int`, '$1')} order by c.scheduled_at`, [id, p.start, p.days]); }); });
+    return user(r, async q => { const rows = await q(`${SELECT} where c.organization_id = $1 and c.status <> 'rejected' and c.scheduled_at >= ${LOCAL('$2::date', '$1')} and c.scheduled_at < ${LOCAL(`$2::date + $3::int`, '$1')} order by c.scheduled_at`, [id, p.start, p.days]);
+      if (!rows.length && !(await q('select 1 from organizations where id = $1', [id])).length) throw gone(); return rows; }); });
   s.post('/api/businesses/:id/content', async r => { const { id } = z.object({ id: uid }).parse(r.params), b = create.parse(r.body);
     if (!hasText(b)) throw new Problem(400, 'Please write something for the post first.');
     return user(r, async q => (await q(`select create_draft($1, $2, $3, $4, $5, $6, ${b.when ? LOCAL('$7::text', '$1') : '$7::timestamptz'}, $8) id`, [id, b.format, b.hook, b.caption, b.cta, b.hashtags, b.when, b.submit]))[0]); });

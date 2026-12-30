@@ -3,12 +3,12 @@ import type { Config } from './config.ts';
 
 export type Q = <T = any>(sql: string, params?: unknown[]) => Promise<T[]>;
 export type Db = {
-  asUser<T>(userId: string, fn: (q: Q) => Promise<T>): Promise<T>;     // row security applies
-  asService<T>(fn: (q: Q) => Promise<T>): Promise<T>;                  // admin area and worker only
+  asUser<T>(userId: string, fn: (q: Q) => Promise<T>, read?: boolean): Promise<T>;     // row security applies. read = a page view: the closing step is not waited for
+  asService<T>(fn: (q: Q) => Promise<T>, read?: boolean): Promise<T>;                  // admin area and worker only
   asOwner<T>(fn: (q: Q) => Promise<T>): Promise<T>;                    // migrations and local sign-in only
   close(): Promise<void>;
 };
-type Tx = <T>(fn: (q: Q) => Promise<T>) => Promise<T>;
+type Tx = <T>(fn: (q: Q) => Promise<T>, o?: { setup?: string; lazyCommit?: boolean }) => Promise<T>;
 const root = new URL('../../../supabase/', import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, root), 'utf8');
 
@@ -16,29 +16,36 @@ export async function openDb(cfg: Config): Promise<Db> {
   let tx: Tx, script: (sql: string) => Promise<unknown>, close: () => Promise<void>;
   if (cfg.databaseUrl) {
     const { default: pg } = await import('pg');
-    const pool = new pg.Pool({ connectionString: cfg.databaseUrl, max: 10 });
-    tx = async fn => {
-      const c = await pool.connect(); let broken: Error | undefined;
-      try { await c.query('begin'); const r = await fn(async (s, p) => (await c.query(s, p as any[])).rows); await c.query('commit'); return r; }
-      catch (e) { await c.query('rollback').catch((x: Error) => { broken = x; }); throw e; }
-      finally { c.release(broken); }
+    // Every trip to the database costs time when it is far away, so a request makes as few as possible:
+    // one to open the transaction and set who is asking, one per query, and one to finish. Page views do not wait for the last.
+    const pool = new pg.Pool({ connectionString: cfg.databaseUrl, max: 10, keepAlive: true, idleTimeoutMillis: 10 * 60_000 });
+    pool.on('error', () => {});   // an idle connection dropped by the network is replaced on the next request
+    setInterval(() => { pool.query('select 1').catch(() => {}); }, 45_000).unref();   // keeps a connection open so no request pays for a new one
+    tx = async (fn, o) => {
+      const c = await pool.connect(); let broken: Error | undefined, handed = false;
+      try {
+        await c.query(o?.setup ?? 'begin'); const r = await fn(async (s, p) => (await c.query(s, p as any[])).rows);
+        if (o?.lazyCommit) { handed = true; c.query('commit').then(() => c.release(), (e: Error) => c.release(e)); } else await c.query('commit');
+        return r;
+      } catch (e) { await c.query('rollback').catch((x: Error) => { broken = x; }); throw e; }
+      finally { if (!handed) c.release(broken); }
     };
     script = s => pool.query(s); close = () => pool.end();
   } else {                                     // no database installed: PostgreSQL inside Node, for development
     const { PGlite } = await import('@electric-sql/pglite');
     if (cfg.dataDir) mkdirSync(cfg.dataDir, { recursive: true });
     const lite = await PGlite.create(cfg.dataDir || undefined);
-    tx = fn => lite.transaction(t => fn(async (s, p) => (await t.query(s, p as any[])).rows as any)) as any;
+    tx = (fn, o) => lite.transaction(async t => { if (o?.setup) await t.exec(o.setup.replace(/^begin;\s*/i, '')); return fn(async (s, p) => (await t.query(s, p as any[])).rows as any); }) as any;
     script = s => lite.exec(s); close = () => lite.close();
   }
   await migrate(cfg, tx, script);
   return {
     asOwner: tx, close,
-    asService: fn => tx(async q => { await q('set local role service_role'); return fn(q); }),
-    asUser: (id, fn) => tx(async q => {
-      await q(`select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)`, [id, JSON.stringify({ sub: id, role: 'authenticated' })]);
-      await q('set local role authenticated'); return fn(q);
-    }),
+    asService: (fn, read) => tx(fn, { setup: 'begin; set local role service_role', lazyCommit: !!read }),
+    asUser: (id, fn, read) => {
+      if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('bad user id');   // the id goes straight into the setup text, so it must be a plain id
+      return tx(fn, { lazyCommit: !!read, setup: `begin; select set_config('request.jwt.claim.sub', '${id}', true), set_config('request.jwt.claims', '{"sub":"${id}","role":"authenticated"}', true); set local role authenticated` });
+    },
   };
 }
 async function migrate(cfg: Config, tx: Tx, script: (s: string) => Promise<unknown>) {
