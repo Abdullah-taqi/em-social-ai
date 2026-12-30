@@ -39,6 +39,13 @@ The live Instagram tests in `TESTING.md` have not been run. **Phase 2 cannot sta
 
 A read-only connection check page (`/phase0`, `apps/server/src/phase0.ts`) was added for this. It is off unless `PHASE0_KEY` and the `META_*` settings are set in Render; the owner enters the App Secret and key there. Only mock tests exist for it so far. Delete it when Phase 0 passes. Not yet run live: connect, posting tests, 24-hour and 7-day token checks. Business Verification, Tech Provider verification and App Review are also needed before outside businesses can connect.
 
+### Phase 0 result so far (30 Dec 2026, read-only, real Instagram)
+
+- **Test 1 passed** for `@lebras.studio`: connected with no Facebook Page, through Lebras Studio's business portfolio. The posting allowance read 0 of 100 used and the latest posts read back. Nothing was posted. The token was not saved.
+- **Test 2 not passed.** Granted: instagram_basic, instagram_content_publish, instagram_manage_comments, instagram_manage_messages, public_profile. **Missing: instagram_manage_insights.** The login configuration holds six permissions (ads_management, ads_read, basic, content_publish, manage_comments, manage_messages) and Meta's list does not offer insights when the configuration is edited. Needs a fix before analytics (ANA-1) can be tested: try creating a new configuration, or another template.
+- **Meta confirms** the older Instagram-only login is "not available for newer apps"; this app must use Unified Login. The sign-in page is a business-asset picker (portfolio, then Instagram account), so customers need a Facebook login and a business portfolio. `@puritanical.in` is not in any portfolio and cannot be reached; it stays an Instagram Tester only. Customer-connection risk (restricted or missing Facebook accounts) is for test 11: guided connect screen, assisted connection, and an honest requirements note at sign-up.
+- Not yet run: posting tests (need a go-ahead and a spare or own account), 24-hour and 7-day token checks, remove-access, second business, AI label, audio.
+
 ## Assumptions in use
 
 The owner approved the plan without choosing between these, so the recommendations apply until changed:
