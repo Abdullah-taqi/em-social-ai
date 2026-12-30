@@ -120,3 +120,5 @@ Built:
 Not built yet (section 33): customer upgrade/downgrade requests, renewal reminder emails, monthly post and AI allowances per plan, feature switches at five levels, AI profit reports, payment gateway (PLN-7 is Later).
 
 Checks: typecheck clean, `npm test` 75 pass, `test:db` all passed, check-docs OK. Tests that use a two-step code are MOCK-labelled.
+
+Plan requests (PLN-16, migration `0013_plan_requests.sql`): owners ask to renew, upgrade, downgrade or add an account from Settings; Admin shows open requests on the Plans and payments tab with Assign, Done and Dismiss. Checks: typecheck clean, 76 tests pass, test:db passed, check-docs OK, build OK.

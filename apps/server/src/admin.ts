@@ -74,8 +74,12 @@ export async function adminRoutes(parent: FastifyInstance, cfg: Config, db: Db, 
           p.name plan, s.billing_period, private.sub_state(s.status, s.starts_at, s.expires_at) state, s.complimentary, s.starts_at, s.expires_at, s.agreed_price_paise::float agreed, s.extra_slots,
           (s.limits->>'instagram_accounts')::int + s.extra_slots accounts_allowed, s.notes
         from workspaces w left join workspace_subscriptions s on s.workspace_id = w.id left join plans p on p.id = s.plan_id order by w.created_at desc limit 200`),
+      requests: await q(`select x.id, x.workspace_id, w.name workspace, x.kind, x.message, x.created_at, p.name plan, u.email who from plan_requests x join workspaces w on w.id = x.workspace_id left join plans p on p.id = x.plan_id left join private.user_emails() u on u.id = x.requested_by where x.status = 'open' order by x.created_at`),
       payments: await q(`select m.id, m.workspace_id, w.name workspace, m.amount_paise::float amount, m.method, m.reference, m.paid_on, m.status, m.created_at, u.email recorded_by from manual_payments m join workspaces w on w.id = m.workspace_id left join private.user_emails() u on u.id = m.recorded_by order by m.created_at desc limit 50`),
     })); });
+    s.post('/api/admin/plan-requests/:id', async r => { need(r, 'manage_billing'); const { id: x } = id.parse(r.params), b = z.object({ status: z.enum(['done', 'dismissed']) }).parse(r.body);
+      return db.asService(async q => { const d = await q(`update plan_requests set status=$2, handled_by=$3, handled_at=now() where id=$1 and status='open' returning workspace_id`, [x, b.status, r.session.userId]); if (!d.length) throw new Problem(404, 'Not found, or already handled.');
+        await log(q, r, 'plan_request.' + b.status, x, {}); return { ok: true }; }); });
     s.post('/api/admin/plans/:id', async r => { need(r, 'manage_billing'); fresh(r); const { id: pid } = id.parse(r.params);
       const b = why.extend({ name: z.string().trim().min(2).max(60), description: z.string().trim().max(300), price: money, annual_price: money.nullable(), extra_monthly: money.nullable(), extra_annual: money.nullable(), max_extra_slots: z.number().int().min(0).max(100).nullable(), accounts: z.number().int().min(0).max(1000), active: z.boolean(), public: z.boolean() }).parse(r.body);
       return db.asService(async q => {

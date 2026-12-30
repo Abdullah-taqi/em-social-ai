@@ -87,6 +87,10 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
       if (!b) throw new Problem(404, 'We could not find that, or you do not have access to it.');
       return { ...b, plan: b.plan ?? null };
     }); });
+    s.get('/api/plans', async () => db.asService(q => q(`select id, name, description, price_paise::float price, annual_price_paise::float annual_price, (limits->>'instagram_accounts')::int accounts from plans where active and public order by sort`), true));   // same list for everyone who is signed in
+    s.post('/api/businesses/:id/plan-request', async r => { const { id: o } = id.parse(r.params), b = z.object({ kind: z.enum(['renew', 'upgrade', 'downgrade', 'extra_account', 'other']), plan_id: z.uuid().optional(), message: z.string().trim().max(500).optional() }).parse(r.body);
+      return user(r, async q => (await q('select request_plan_change($1,$2,$3,$4) id', [o, b.kind, b.plan_id ?? null, b.message ?? null]))[0]); });
+    s.get('/api/businesses/:id/plan-requests', async r => { const { id: o } = id.parse(r.params); return user(r, q => q(`select x.id, x.kind, x.status, x.created_at from plan_requests x join organizations g on g.workspace_id = x.workspace_id where g.id = $1 order by x.created_at desc limit 5`, [o])); });
     s.patch('/api/businesses/:id', async r => { const { id: o } = id.parse(r.params), b = edit.parse(r.body), k = Object.keys(b); if (!k.length) throw new Problem(400, 'Nothing to save.');
       if (b.timezone && !Intl.supportedValuesOf('timeZone').concat('Asia/Kolkata', 'UTC').includes(b.timezone)) throw new Problem(400, 'Please choose a time zone from the list.');
       return user(r, async q => { const u = await q(`update organizations set ${k.map((c, i) => `${c} = $${i + 2}`).join(', ')} where id = $1 returning id`, [o, ...Object.values(b)]);   // names come from the schema above, never the request

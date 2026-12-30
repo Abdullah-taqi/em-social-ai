@@ -144,3 +144,19 @@ test('PLN-11 to PLN-15: assigning a plan records the payment, renews without ove
   assert.ok(!JSON.stringify(await db.asOwner(q => q('select detail from audit_logs'))).includes('UTR123'), 'payment references stay out of the audit log');
   await twoStep('boss', 4000); assert.equal((await call('boss', 'POST', `/api/admin/workspaces/${w}/subscription`, { ...why, status: 'active' })).status, 403, 'an old two-step code is not enough');
 });
+
+test('PLN-16: the owner can ask for a plan change once per kind, an administrator sees and closes it, asking changes nothing (two-step is a MOCK token)', async () => {
+  await boot('boss@example.test', true); await twoStep('boss');
+  await signup('shopper'); const org = (await call('shopper', 'POST', '/api/businesses', { name: 'Ask', products: 'x', region: 'r', country: 'c', goal: 'sales' })).body.id, plans = (await call('shopper', 'GET', '/api/plans')).body;
+  assert.ok(plans.length >= 5 && plans.every((p: any) => p.price !== undefined) && !plans.some((p: any) => p.name === 'EM Enterprise'), 'only plans shown to customers');
+  const before = (await db.asOwner(q => q('select * from workspace_subscriptions')));
+  assert.equal((await call('shopper', 'POST', `/api/businesses/${org}/plan-request`, { kind: 'upgrade', plan_id: plans[1].id, message: 'Need 5 accounts' })).status, 200);
+  await call('shopper', 'POST', `/api/businesses/${org}/plan-request`, { kind: 'upgrade', message: 'again' });
+  assert.equal((await db.asOwner(q => q(`select 1 from plan_requests where status = 'open'`))).length, 1, 'a repeat is one request');
+  assert.deepEqual(await db.asOwner(q => q('select * from workspace_subscriptions')), before, 'asking changes nothing');
+  assert.equal((await call('stranger', 'POST', `/api/businesses/${org}/plan-request`, { kind: 'renew' })).status, 403, 'someone outside the business cannot ask');
+  const req = (await call('boss', 'GET', '/api/admin/billing')).body.requests; assert.equal(req.length, 1); assert.equal(req[0].kind, 'upgrade');
+  assert.equal((await call('shopper', 'POST', `/api/admin/plan-requests/${req[0].id}`, { status: 'done' })).status, 404);
+  assert.equal((await call('boss', 'POST', `/api/admin/plan-requests/${req[0].id}`, { status: 'done' })).status, 200);
+  assert.equal((await call('boss', 'GET', '/api/admin/billing')).body.requests.length, 0);
+});

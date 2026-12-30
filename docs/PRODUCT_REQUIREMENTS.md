@@ -356,6 +356,7 @@ Target: under 10 minutes to set up, first preview within 5 minutes after. Saves 
 | PLN-13 | The plan is enforced on the server: Instagram accounts cannot exceed plan plus extra slots; with no active plan nothing is posted, no paid AI runs, and no new account connects. Drafts, media and history are kept. Posts missed while a plan was off are never sent on return; they go back to the customer (D13). | Beta |
 | PLN-14 | An agreed price and the plan allowances at the time are saved with the subscription, so editing a plan later changes nothing for existing customers. | Beta |
 | PLN-15 | New workspaces start a 14-day EM Solo trial. An administrator can assign, extend, pause, cancel, upgrade or downgrade, or grant a complimentary period, each with a reason, all in the audit log. | Beta |
+| PLN-16 | The business owner can ask to renew, upgrade, downgrade or add an account from Settings. One open request per kind; asking changes nothing until an administrator assigns the plan and marks the request done. Invited clients cannot ask. | Beta |
 
 ---
 
@@ -468,7 +469,7 @@ The beta is accepted when all of these are demonstrated. Test methods are in `TE
 | 19 Tech stack | `ARCHITECTURE.md`; D22 to D24 |
 | 20 Database | `DATABASE_SCHEMA.md`; PLT-1 |
 | 21 Security | SEC-1 to SEC-8, IG-6 |
-| 22 Subscriptions | PLN-1 to PLN-3, PLN-7, PLN-11 to PLN-15 |
+| 22 Subscriptions | PLN-1 to PLN-3, PLN-7, PLN-11 to PLN-16 |
 | 23 Admin | ADM-1, ADM-6 to ADM-8, ADM-10 to ADM-14 |
 | 24 Phases | GOV-1; D20, D21 |
 | 25 Acceptance | §20 acceptance tests |

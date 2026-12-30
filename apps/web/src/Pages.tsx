@@ -23,12 +23,22 @@ function Access({ id }: { id: string }) {
     <form className="flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); const f = e.currentTarget, email = new FormData(f).get('email'); setCopied(false); a.run(async () => { setLink((await api(`/businesses/${id}/invitations`, 'POST', { email })).link); f.reset(); }).then(reload); }}><div className="min-w-52 flex-1"><Field label={t.email} name="email" type="email" required /></div><button className="btn" disabled={a.busy}>{t.invite}</button></form><Problem error={a.error} />
     {link && <div className="grid gap-2 rounded-xl bg-brand-soft p-4" role="status"><p>{t.link}</p><p className="break-all text-sm">{link}</p><button className="btn justify-self-start" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true), () => {})}>{copied ? t.copied : t.copy}</button></div>}</section>;
 }
+function PlanAsk({ id }: { id: string }) {
+  const t = w.planAsk, a = useAction(), plans = useApi('/plans'), mine = useApi(`/businesses/${id}/plan-requests`), [sent, setSent] = useState(false);
+  const open = sent || mine.data?.some((x: any) => x.status === 'open');
+  return <section className="card grid content-start gap-3"><h2>{t.title}</h2><p className="text-quiet">{t.line}</p>
+    {open ? <p role="status">{sent ? t.sent : t.open}</p> : <form className="grid gap-3" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); a.run(() => api(`/businesses/${id}/plan-request`, 'POST', { kind: f.get('kind'), plan_id: f.get('plan') || undefined, message: f.get('message') || undefined })).then(ok => ok && setSent(true)); }}>
+      <Field label={t.kind}>{i => <select id={i} name="kind">{(['renew', 'upgrade', 'downgrade', 'extra_account', 'other'] as const).map(k => <option key={k} value={k}>{t[k]}</option>)}</select>}</Field>
+      <Field label={t.which}>{i => <select id={i} name="plan"><option value="">{t.any}</option>{plans.data?.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}</Field>
+      <Field label={t.message} name="message" maxLength={500} /><Problem error={a.error} /><button className="btn btn-main justify-self-start" disabled={a.busy}>{t.send}</button></form>}</section>;
+}
 export function Settings({ id, refresh }: P) {
   const { data: b, error, reload } = useApi(`/businesses/${id}`), a = useAction(), t = w.settings; if (!b) return <Loading error={error} retry={reload} />;
   const locked = b.publishing_paused_by_owner && !b.is_owner;
   return <><h1>{t.title}</h1><div className="grid max-w-4xl gap-5 md:grid-cols-2"><section className="card grid content-start gap-3"><h2>{t.posting}</h2><p>{locked ? t.byAgency : b.workspace_paused ? w.home.pausedAll : b.publishing_paused ? w.home.pausedLine : t.on}</p><Problem error={a.error} />{!locked && <button className="btn justify-self-start" disabled={a.busy} onClick={() => a.run(() => api(`/businesses/${id}/pause`, 'POST', { paused: !b.publishing_paused })).then(() => { reload(); refresh(); })}>{b.publishing_paused ? t.resume : t.pause}</button>}</section>
     <Instagram id={id} can={!locked} />
     {b.plan && <section className="card"><h2>{t.plan}</h2><p className="mt-2">{b.plan.name}</p><p className="text-quiet">{w.admin.billing.states[b.plan.status] ?? b.plan.status}, {w.admin.billing.until} {day(b.plan.expires_at)}</p></section>}
+    {b.is_owner && <PlanAsk id={id} />}
     <section className="card"><h2 className="mb-3">{t.account}</h2><button className="btn" onClick={() => auth.signOut()}>{w.auth.out}</button></section></div></>;
 }
 export function All({ workspace, refresh }: { workspace: any; refresh: () => void }) {
