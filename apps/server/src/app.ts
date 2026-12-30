@@ -19,7 +19,7 @@ const FRIENDLY: [string, number, string][] = [
   ['suspended', 403, 'Your account is on hold. Please contact support.'], ['forbidden', 403, 'Your account is on hold. Please contact support.'], ['invalid timezone', 400, 'Please choose a time zone from the list.']];
 
 export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; rateLimit?: number } = {}): Promise<FastifyInstance> {
-  const app = Fastify({ logger: opts.logger ? { redact: ['req.headers.authorization'] } : false, trustProxy: cfg.production ? (_address: string, hop: number) => hop < 1 : false, bodyLimit: 200_000 });
+  const app = Fastify({ logger: opts.logger ? { redact: ['req.headers.authorization'], serializers: { req: (r: FastifyRequest) => ({ method: r.method, url: r.url.replace(/([?&](?:code|state|access_token)=)[^&]*/g, '$1[removed]'), host: r.headers.host, remoteAddress: r.ip, remotePort: r.socket?.remotePort }) } } : false, trustProxy: cfg.production ? (_address: string, hop: number) => hop < 1 : false, bodyLimit: 200_000 });
   const auth = makeAuth(cfg, db);
   await app.register(helmet, { contentSecurityPolicy: { directives: { connectSrc: ["'self'", ...(cfg.supabaseUrl ? [cfg.supabaseUrl] : [])], imgSrc: ["'self'", 'data:', 'blob:'], upgradeInsecureRequests: cfg.production ? [] : null } }, referrerPolicy: { policy: 'no-referrer' } });
   await app.register(rateLimit, { max: opts.rateLimit ?? 300, timeWindow: '1 minute', errorResponseBuilder: () => new Problem(429, 'Too many requests. Please try again shortly.') });
