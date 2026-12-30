@@ -18,7 +18,7 @@ const FRIENDLY: [string, number, string][] = [
   ['invitation expired', 410, 'This invitation has expired or was already used. Ask for a new one.'], ['invitation other email', 403, 'This invitation was sent to a different email address. Sign in with that address.'],
   ['suspended', 403, 'Your account is on hold. Please contact support.'], ['forbidden', 403, 'Your account is on hold. Please contact support.'], ['invalid timezone', 400, 'Please choose a time zone from the list.'],
   ['edited elsewhere', 409, 'This post was changed by someone else. Please open it again to see the latest.'], ['already publishing', 409, 'This post is already being posted, so it can no longer be changed.'],
-  ['time must be in the future', 400, 'Please choose a time in the future.'], ['last admin', 409, 'This is the last administrator who can manage administrators, so this cannot be done. Invite another administrator first.'], ['time too far', 400, 'Please choose a time within the next 90 days.'], ['caption too long', 400, 'A caption can have up to 2,200 characters.'], ['too many hashtags', 400, 'Please use up to 30 hashtags.'],
+  ['time must be in the future', 400, 'Please choose a time in the future.'], ['account limit', 409, 'Your plan does not have room for another Instagram account, or your plan is not running. Please contact us to change your plan.'], ['plan not found', 400, 'Please choose a plan that is switched on.'], ['overlap', 409, 'This business owner already has a running plan. Leave the start date empty to renew it, or change the plan now.'], ['too many extra slots', 400, 'That is more extra accounts than this plan allows.'], ['no price for period', 400, 'This plan has no price for that billing period. Add one in Plans first.'], ['expiry before start', 400, 'The end date must be after the start date.'], ['last admin', 409, 'This is the last administrator who can manage administrators, so this cannot be done. Invite another administrator first.'], ['time too far', 400, 'Please choose a time within the next 90 days.'], ['caption too long', 400, 'A caption can have up to 2,200 characters.'], ['too many hashtags', 400, 'Please use up to 30 hashtags.'],
   ['items and versions must match', 400, 'We could not understand that request.'], ['invalid format', 400, 'Please choose what kind of post this is.'], ['not approved', 409, 'Please approve this exact version of the post first. If it was changed, open it again and approve it.'], ['no account', 409, 'Connect an Instagram account in Settings first.'], ['posting paused', 403, 'Posting is paused or not available for this business right now. Check Settings.'], ['media not allowed', 400, 'Those pictures or videos do not fit this kind of post. A photo post takes one photo, a carousel two to ten photos, a Reel one video, and a Story one photo or video.']];
 
 export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; rateLimit?: number; env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; afterPostNow?: () => void } = {}): Promise<FastifyInstance> {
@@ -64,7 +64,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
       return { profile: mine.profile, businesses: mine.businesses, workspace: mine.workspace ?? null, isAdmin: a.length > 0, adminReady: a.length > 0 && (!twoStepOn || r.session.twoStep) };
     });
     s.post('/api/businesses', async r => { const b = business.parse(r.body); return user(r, async q => (await q('select create_business($1,$2,$3,$4,$5,$6) id', [b.name, b.products, b.region, b.country, b.goal, b.timezone]))[0]); });
-    s.get('/api/businesses', async r => user(r, q => q(`select o.id, o.name, o.status, o.publishing_paused, p.name as plan, sub.status as plan_status, sub.trial_ends_at,
+    s.get('/api/businesses', async r => user(r, q => q(`select o.id, o.name, o.status, o.publishing_paused, private.plan_summary(o.id) as plan,
         (select count(*)::int from social_accounts a where a.organization_id = o.id and a.status = 'connected') as connected,
         (select count(*)::int from social_accounts a where a.organization_id = o.id and a.status = 'needs_reconnect') as reconnect,
         (select count(*)::int from content_items c where c.organization_id = o.id and c.status = 'pending_approval') as waiting,
@@ -72,7 +72,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
         (select count(*)::int from content_items c where c.organization_id = o.id and c.status in ('failed','needs_review')) as attention,
         (select min(c.scheduled_at) from content_items c where c.organization_id = o.id and c.status = 'scheduled') as next_post
       from organizations o join workspace_members m on m.workspace_id = o.workspace_id and m.user_id = $1
-      left join subscriptions sub on sub.organization_id = o.id left join plans p on p.id = sub.plan_id order by o.created_at`, [r.session.userId])));
+      order by o.created_at`, [r.session.userId])));
     s.get('/api/businesses/:id', async r => { const { id: o } = id.parse(r.params); return user(r, async q => {
       const [b] = await q(`select id, name, products_summary, description, website, region, country, objectives, timezone, status, status_reason, publishing_paused, publishing_paused_by_owner,
         exists(select 1 from workspace_members m where m.workspace_id = organizations.workspace_id and m.user_id = $2) as is_owner,
@@ -83,7 +83,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
         (select count(*)::int from content_items c where c.organization_id = organizations.id and c.status in ('scheduled','publishing')) as scheduled,
         (select count(*)::int from content_items c where c.organization_id = organizations.id and c.status = 'published') as published,
         exists(select 1 from content_feedback f where f.organization_id = organizations.id and f.action = 'approved') as has_approved,
-        (select to_jsonb(x) from (select p.name, s.status, s.price_paise::int, s.trial_ends_at from subscriptions s join plans p on p.id = s.plan_id where s.organization_id = organizations.id) x) as plan from organizations where id = $1`, [o, r.session.userId]);
+        private.plan_summary(organizations.id) as plan from organizations where id = $1`, [o, r.session.userId]);
       if (!b) throw new Problem(404, 'We could not find that, or you do not have access to it.');
       return { ...b, plan: b.plan ?? null };
     }); });

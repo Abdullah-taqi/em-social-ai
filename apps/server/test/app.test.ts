@@ -40,7 +40,7 @@ test('invited client sees one business, no prices, and the link works once for t
   const b = (await call('client', 'GET', '/api/businesses/' + O.Tajdaar)).body; assert.equal(b.plan, null); assert.equal(b.is_owner, false);
   assert.equal((await call('client', 'GET', '/api/businesses/' + O.Lebras)).status, 404); assert.equal((await call('client', 'POST', `/api/businesses/${O.Tajdaar}/invitations`, { email: 'z@z.co' })).status, 404);
   const who = (await call('owner', 'GET', `/api/businesses/${O.Tajdaar}/access`)).body[0].id; await call('owner', 'POST', `/api/businesses/${O.Tajdaar}/access/${who}/billing`, { allowed: true });
-  assert.equal((await call('client', 'GET', '/api/businesses/' + O.Tajdaar)).body.plan.name, 'Starter');
+  assert.equal((await call('client', 'GET', '/api/businesses/' + O.Tajdaar)).body.plan.name, 'EM Solo');
 });
 test('client can pause, but cannot lift an agency pause', async () => {
   const p = `/api/businesses/${O.Tajdaar}/pause`; for (const v of [true, false]) assert.equal((await call('client', 'POST', p, { paused: v })).status, 200);

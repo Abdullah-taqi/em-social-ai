@@ -104,3 +104,43 @@ test('ADM-14: the audit log cannot be edited or deleted, hides tokens, and can b
   const older = (await call('boss', 'GET', `/api/admin/audit?before=${all[all.length - 1].id}`)).body.lines; assert.ok(older.every((l: any) => l.id < all[all.length - 1].id));
   assert.equal((await call('stranger', 'GET', '/api/admin/audit')).status, 404);
 });
+
+test('PLN-11 to PLN-15: assigning a plan records the payment, renews without overlap, saves the price, and enforces the account limit (two-step is a MOCK token)', async () => {
+  await boot('boss@example.test', true); await twoStep('boss');
+  const wsId = async (n: string) => (await db.asOwner(q => q<{ id: string }>('select workspace_id id from workspace_members where user_id = $1', [ID[n]])))[0]?.id;
+  await call('customer', 'POST', '/api/businesses', { name: 'Shop', products: 'x', region: 'r', country: 'c', goal: 'sales' }); const w = await wsId('customer');
+  assert.equal((await call('customer', 'GET', '/api/businesses')).body[0].plan.status, 'trial', 'a new workspace starts a trial');
+  assert.equal((await call('customer', 'GET', '/api/admin/billing')).status, 404, 'a customer cannot reach billing');
+  const billing = (await call('boss', 'GET', '/api/admin/billing')).body, solo = billing.plans.find((p: any) => p.code === 'em_solo'), a5 = billing.plans.find((p: any) => p.code === 'em_agency_5');
+  assert.equal(solo.price, 99900); assert.equal(a5.annual_price, 3999900); assert.equal(billing.plans.find((p: any) => p.code === 'starter').active, false, 'the old plans are off');
+  const base = { ...why, plan_id: solo.id, period: 'monthly', mode: 'paid', payment: { amount: 99900, method: 'upi', reference: 'UTR123', paid_on: '2026-12-30' } };
+  assert.equal((await call('boss', 'POST', `/api/admin/workspaces/${w}/plan`, { ...base, mode: 'paid', payment: undefined })).status, 400, 'paid needs a payment record');
+  assert.equal((await call('boss', 'POST', `/api/admin/workspaces/${w}/plan`, { ...base, confirm: 'no' })).status, 400, 'needs the confirmation');
+  const first = (await call('boss', 'POST', `/api/admin/workspaces/${w}/plan`, base)).body; assert.equal(first.ok, true); assert.equal(first.agreed_price_paise, 99900);
+  const [s1] = await db.asOwner(q => q<any>('select * from workspace_subscriptions where workspace_id = $1', [w]));
+  assert.equal(s1.status, 'active'); assert.ok(new Date(s1.expires_at) > new Date(Date.now() + 27 * 864e5), 'one calendar month from now');
+  // Renewing the same plan extends it from the current end. It does not stack a second period on top of "now".
+  const again = (await call('boss', 'POST', `/api/admin/workspaces/${w}/plan`, { ...base, payment: { ...base.payment, reference: 'UTR124' } })).body; assert.equal(again.extended, true);
+  const [s2] = await db.asOwner(q => q<any>('select * from workspace_subscriptions where workspace_id = $1', [w]));
+  assert.equal(new Date(s2.starts_at).getTime(), new Date(s1.starts_at).getTime(), 'same period, extended'); assert.ok(new Date(s2.expires_at) > new Date(Date.now() + 55 * 864e5));
+  assert.equal((await call('boss', 'POST', `/api/admin/workspaces/${w}/plan`, { ...base, payment: { ...base.payment } })).status >= 400, true, 'the same payment reference cannot be recorded twice');
+  assert.equal((await db.asOwner(q => q('select 1 from manual_payments where workspace_id = $1', [w]))).length, 2);
+  // Editing a plan later does not change what this customer was given.
+  await call('boss', 'POST', `/api/admin/plans/${solo.id}`, { ...why, name: 'EM Solo', description: '', price: 120000, annual_price: 999900, extra_monthly: 89900, extra_annual: 899900, max_extra_slots: 3, accounts: 2, active: true, public: true });
+  const [s3] = await db.asOwner(q => q<any>('select agreed_price_paise::int p, limits from workspace_subscriptions where workspace_id = $1', [w])); assert.equal(s3.p, 99900); assert.equal(s3.limits.instagram_accounts, 1);
+  // One account fits; a second does not until an extra slot is added. Too many extra slots are refused.
+  const org = (await call('customer', 'GET', '/api/businesses')).body[0].id, put = (n: number) => db.asService(async q => { const c = (await q<{ id: string }>('insert into social_connections(organization_id) values ($1) returning id', [org]))[0].id; await q('insert into social_accounts(organization_id, connection_id, external_id, username) values ($1,$2,$3,$4)', [org, c, 'ig' + n, 'u' + n]); });
+  await put(1); await assert.rejects(put(2), /account limit/);
+  assert.equal((await call('boss', 'POST', `/api/admin/workspaces/${w}/plan`, { ...base, extra_slots: 4, payment: { ...base.payment, reference: 'UTR125' } })).status, 400);
+  await call('boss', 'POST', `/api/admin/workspaces/${w}/plan`, { ...base, extra_slots: 1, payment: { ...base.payment, reference: 'UTR126' } }); await put(2);
+  // Pausing stops everything that depends on a running plan, and keeps the data.
+  await call('boss', 'POST', `/api/admin/workspaces/${w}/subscription`, { ...why, status: 'paused' });
+  assert.equal((await db.asOwner(q => q<{ ok: boolean }>('select private.plan_live($1) ok', [w])))[0].ok, false);
+  assert.equal((await db.asOwner(q => q<{ ok: boolean }>(`select private.feature_enabled('publishing', $1) ok`, [org])))[0].ok, false);
+  assert.equal((await call('customer', 'GET', '/api/businesses')).body[0].plan.status, 'paused');
+  // A refund keeps the row and is logged.
+  const pay = (await call('boss', 'GET', '/api/admin/billing')).body.payments[0]; assert.equal((await call('boss', 'POST', `/api/admin/payments/${pay.id}/status`, { ...why, status: 'refunded' })).status, 200);
+  assert.ok((await db.asOwner(q => q(`select 1 from audit_logs where action in ('subscription.assigned','subscription.renewed','plan.edited','subscription.paused','payment.refunded')`))).length >= 5, 'every change is in the log');
+  assert.ok(!JSON.stringify(await db.asOwner(q => q('select detail from audit_logs'))).includes('UTR123'), 'payment references stay out of the audit log');
+  await twoStep('boss', 4000); assert.equal((await call('boss', 'POST', `/api/admin/workspaces/${w}/subscription`, { ...why, status: 'active' })).status, 403, 'an old two-step code is not enough');
+});

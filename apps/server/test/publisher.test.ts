@@ -21,7 +21,8 @@ const reset = () => { calls.length = 0; publishMode = 'ok'; containerStatus = 'F
 
 /** A business with a connected account and one scheduled post due now. */
 async function seed(format: string, media: ('image' | 'video')[], opts: { ago?: string; caption?: string; hashtags?: string[] } = {}) {
-  const org = (await call('POST', '/api/businesses', { name: 'B' + Math.random(), products: 'x', region: 'r', country: 'c', goal: 'sales' })).id as string, conn = randomUUID(), acc = randomUUID(), item = randomUUID(), sealed = sealToken(TOKEN, conn, ring);
+  const org = (await call('POST', '/api/businesses', { name: 'B' + Math.random(), products: 'x', region: 'r', country: 'c', goal: 'sales' })).id as string; await db.asOwner(q => q(`update workspace_subscriptions set limits = limits || '{"instagram_accounts":100}'`)); /* MOCK setup: room for many accounts */
+  const conn = randomUUID(), acc = randomUUID(), item = randomUUID(), sealed = sealToken(TOKEN, conn, ring);
   await db.asService(async q => {
     await q('insert into social_connections(id, organization_id, permissions) values ($1, $2, $3)', [conn, org, ['instagram_basic', 'instagram_content_publish', 'instagram_manage_insights']]);
     await q('insert into private.connection_credentials(connection_id, ciphertext, nonce, key_version) values ($1, $2, $3, $4)', [conn, sealed.ciphertext, sealed.nonce, sealed.key_version]);

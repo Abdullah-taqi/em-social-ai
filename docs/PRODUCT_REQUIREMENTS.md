@@ -341,16 +341,21 @@ Target: under 10 minutes to set up, first preview within 5 minutes after. Saves 
 
 | ID | Requirement | Stage |
 |---|---|---|
-| PLN-1 | One subscription per organization, each with its own plan, price, status, renewal date and allowances. Upgrading one never affects another. | Beta |
-| PLN-2 | Starting plans: Starter ₹499, Growth ₹999, Professional ₹1,499 a month, and Custom. All values are database settings. | Beta |
+| PLN-1 | One subscription per workspace (owner owns one workspace; an agency owns one for all its businesses). Plan, agreed price, billing period, status, start, expiry and account slots belong to it. Supersedes the earlier one-per-organization rule (owner section 33.22). | Beta |
+| PLN-2 | Starting plans (owner section 33.3, all editable in Admin, never hard-coded): EM Solo 1 account ₹999 monthly / ₹9,999 yearly; EM Agency 5 ₹3,999 / ₹39,999; Agency 10 ₹7,499 / ₹74,999; Agency 15 ₹10,499 / ₹1,04,999; Agency 20 ₹12,999 / ₹1,29,999; Enterprise custom. Extra accounts ₹899 monthly / ₹8,999 yearly, up to 3 extra on EM Solo. Replaces Starter, Growth, Professional (₹499, ₹999, ₹1,499). | Beta |
 | PLN-3 | Limits: Instagram accounts, posts, Reels, Stories, AI text, AI images, storage. Features: autopilot, analytics, agency overview. | Beta |
 | PLN-4 | An agreed price is kept when list prices change, unless the customer's agreement allows otherwise. | Beta |
 | PLN-5 | Agency discounts: 3–5 organizations 10%, 6–10 15%, 11–20 20%, larger custom. Editable and can be switched off (D26). | Beta |
 | PLN-6 | Agencies get one bill listing each organization, plan, base price, discount, extras, tax, total and renewal date. Never two charges for one organization in a period. | Launch |
-| PLN-7 | Razorpay subscriptions, with verified webhooks and safe repeat handling. | Launch |
+| PLN-7 | Payment gateway (Razorpay or other) with verified webhooks and safe repeat handling. Not at first launch: payments are collected by hand and recorded (PLN-11). | Later |
 | PLN-8 | Add-ons: extra Instagram accounts, content, AI images, premium Reels, premium video, music, voiceover, storage, future platforms. | Launch |
 | PLN-9 | Never charge extra silently. No unlimited AI plan. | Beta |
 | PLN-10 | Clients paying for their own organization directly. | Later |
+| PLN-11 | Manual billing: an administrator assigns a plan to a workspace with billing period, list and agreed price, discount, extra account slots, start and expiry (monthly = one calendar month, yearly = twelve, end-of-month handled consistently), and records the payment received in a separate ledger (amount, method UPI, bank transfer, cash, cheque or other, reference, date, who recorded and verified it). A payment reference from a customer never activates anything by itself. | Beta |
+| PLN-12 | Statuses are kept apart: subscription (awaiting payment, trial, active, renewal due, expired, paused, cancelled), user account, and Instagram account. Renewal due and expired follow from the dates, with no job needed. Renewing before expiry extends the current period. | Beta |
+| PLN-13 | The plan is enforced on the server: Instagram accounts cannot exceed plan plus extra slots; with no active plan nothing is posted, no paid AI runs, and no new account connects. Drafts, media and history are kept. Posts missed while a plan was off are never sent on return; they go back to the customer (D13). | Beta |
+| PLN-14 | An agreed price and the plan allowances at the time are saved with the subscription, so editing a plan later changes nothing for existing customers. | Beta |
+| PLN-15 | New workspaces start a 14-day EM Solo trial. An administrator can assign, extend, pause, cancel, upgrade or downgrade, or grant a complimentary period, each with a reason, all in the audit log. | Beta |
 
 ---
 
@@ -463,7 +468,7 @@ The beta is accepted when all of these are demonstrated. Test methods are in `TE
 | 19 Tech stack | `ARCHITECTURE.md`; D22 to D24 |
 | 20 Database | `DATABASE_SCHEMA.md`; PLT-1 |
 | 21 Security | SEC-1 to SEC-8, IG-6 |
-| 22 Subscriptions | PLN-1 to PLN-3, PLN-7 |
+| 22 Subscriptions | PLN-1 to PLN-3, PLN-7, PLN-11 to PLN-15 |
 | 23 Admin | ADM-1, ADM-6 to ADM-8, ADM-10 to ADM-14 |
 | 24 Phases | GOV-1; D20, D21 |
 | 25 Acceptance | §20 acceptance tests |

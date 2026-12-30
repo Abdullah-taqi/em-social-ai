@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { Config } from './config.ts'; import type { Db, Q } from './db.ts'; import { Problem } from './app.ts'; import type { makeAuth } from './auth.ts';
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
-export const ADMIN_PERMISSIONS = ['manage_admins', 'manage_customers', 'manage_platform'] as const;
+export const ADMIN_PERMISSIONS = ['manage_admins', 'manage_customers', 'manage_platform', 'manage_billing'] as const;
 type Perm = typeof ADMIN_PERMISSIONS[number];
 const FRESH_SECONDS = 30 * 60;   // sensitive actions need a two-step code from the last 30 minutes (ADM-12)
 
@@ -52,7 +52,7 @@ export async function adminRoutes(parent: FastifyInstance, cfg: Config, db: Db, 
         (select coalesce(sum(actual_micros),0)::float/1e6 from usage_ledger) ai_cost_usd, (select count(*)::int from publish_attempts where state in ('failed','uncertain')) failed_posts`))[0],
       settings: (await q('select maintenance_mode, publishing_paused, paid_ai_paused from platform_settings'))[0],
       users: await q(`select p.id, p.full_name, u.email, p.status, p.created_at from profiles p join private.user_emails() u on u.id = p.id order by p.created_at desc limit 200`),
-      businesses: await q(`select o.id, o.name, w.name workspace, o.status, o.status_reason, pl.name plan, s.status plan_status from organizations o join workspaces w on w.id=o.workspace_id left join subscriptions s on s.organization_id=o.id left join plans pl on pl.id=s.plan_id order by o.created_at desc limit 200`),
+      businesses: await q(`select o.id, o.name, w.name workspace, o.workspace_id, o.status, o.status_reason, pl.name plan, private.sub_state(s.status, s.starts_at, s.expires_at) plan_status, s.expires_at from organizations o join workspaces w on w.id=o.workspace_id left join workspace_subscriptions s on s.workspace_id=w.id left join plans pl on pl.id=s.plan_id order by o.created_at desc limit 200`),
       log: await q(`select l.id, l.action, l.target, l.detail, l.created_at, u.email actor from audit_logs l left join private.user_emails() u on u.id=l.actor_id order by l.id desc limit 20`),
     })));
     s.post('/api/admin/users/:id/status', async r => { need(r, 'manage_customers'); const { id: u } = id.parse(r.params), b = change.parse(r.body); if (u === r.session.userId) throw new Problem(400, 'You cannot suspend yourself.');
@@ -64,6 +64,47 @@ export async function adminRoutes(parent: FastifyInstance, cfg: Config, db: Db, 
         const d = await q('update organizations set status=$2, status_reason=$3, status_changed_by=$4 where id=$1 returning workspace_id', [o, b.status, b.reason, r.session.userId]); if (!d.length) throw new Problem(404, 'Not found.');
         await q(`insert into notifications(user_id, organization_id, kind, body) select user_id, $1::uuid, $3, $4::jsonb from (select user_id from workspace_members where workspace_id=$2 union select user_id from organization_members where organization_id=$1) x`, [o, d[0].workspace_id, 'business_' + b.status, JSON.stringify({ reason: b.reason })]);
         await log(q, r, 'business.' + b.status, o, { reason: b.reason }, o); return { ok: true }; }); });
+    // ---------- Plans and manual billing (PLN-1, PLN-2, PLN-11 to PLN-15) ----------
+    const money = z.number().int().min(0).max(1_000_000_000), when = z.iso.datetime({ offset: true });
+    s.get('/api/admin/billing', async r => { need(r, 'manage_billing'); return db.asService(async q => ({
+      plans: await q(`select id, code, name, description, price_paise::float price, annual_price_paise::float annual_price, extra_slot_monthly_paise::float extra_monthly, extra_slot_annual_paise::float extra_annual, max_extra_slots, (limits->>'instagram_accounts')::int accounts, active, public from plans order by sort, name`),
+      workspaces: await q(`select w.id, w.name, (select string_agg(u.email, ', ') from workspace_members m join private.user_emails() u on u.id = m.user_id where m.workspace_id = w.id) owner,
+          (select count(*)::int from organizations o where o.workspace_id = w.id) businesses,
+          (select count(*)::int from social_accounts a join organizations o on o.id = a.organization_id where o.workspace_id = w.id and a.status = 'connected') accounts_used,
+          p.name plan, s.billing_period, private.sub_state(s.status, s.starts_at, s.expires_at) state, s.complimentary, s.starts_at, s.expires_at, s.agreed_price_paise::float agreed, s.extra_slots,
+          (s.limits->>'instagram_accounts')::int + s.extra_slots accounts_allowed, s.notes
+        from workspaces w left join workspace_subscriptions s on s.workspace_id = w.id left join plans p on p.id = s.plan_id order by w.created_at desc limit 200`),
+      payments: await q(`select m.id, m.workspace_id, w.name workspace, m.amount_paise::float amount, m.method, m.reference, m.paid_on, m.status, m.created_at, u.email recorded_by from manual_payments m join workspaces w on w.id = m.workspace_id left join private.user_emails() u on u.id = m.recorded_by order by m.created_at desc limit 50`),
+    })); });
+    s.post('/api/admin/plans/:id', async r => { need(r, 'manage_billing'); fresh(r); const { id: pid } = id.parse(r.params);
+      const b = why.extend({ name: z.string().trim().min(2).max(60), description: z.string().trim().max(300), price: money, annual_price: money.nullable(), extra_monthly: money.nullable(), extra_annual: money.nullable(), max_extra_slots: z.number().int().min(0).max(100).nullable(), accounts: z.number().int().min(0).max(1000), active: z.boolean(), public: z.boolean() }).parse(r.body);
+      return db.asService(async q => {
+        const d = await q(`update plans set name=$2, description=$3, price_paise=$4, annual_price_paise=$5, extra_slot_monthly_paise=$6, extra_slot_annual_paise=$7, max_extra_slots=$8, limits = limits || jsonb_build_object('instagram_accounts', $9::int), active=$10, public=$11 where id=$1 returning code`,
+          [pid, b.name, b.description, b.price, b.annual_price, b.extra_monthly, b.extra_annual, b.max_extra_slots, b.accounts, b.active, b.public]);
+        if (!d.length) throw new Problem(404, 'Not found.');
+        await log(q, r, 'plan.edited', pid, { reason: b.reason, code: d[0].code, price: b.price, annual_price: b.annual_price, accounts: b.accounts, active: b.active }); return { ok: true }; }); });
+    // Assign, renew or replace a workspace's plan. With mode "paid" the payment received is recorded in the same step.
+    s.post('/api/admin/workspaces/:id/plan', async r => { need(r, 'manage_billing'); fresh(r); const { id: w } = id.parse(r.params);
+      const b = why.extend({ plan_id: z.uuid(), period: z.enum(['monthly', 'annual']), mode: z.enum(['paid', 'trial', 'complimentary']), agreed: money.optional(), discount: money.default(0), extra_slots: z.number().int().min(0).max(100).default(0), accounts: z.number().int().min(0).max(1000).optional(),
+        starts_at: when.optional(), expires_at: when.optional(), notes: z.string().trim().max(500).optional(),
+        payment: z.object({ amount: money.refine(n => n > 0), method: z.enum(['upi', 'bank_transfer', 'cash', 'cheque', 'other']), reference: z.string().trim().max(120).optional(), paid_on: z.iso.date() }).optional() }).parse(r.body);
+      if (b.mode === 'paid' && !b.payment) throw new Problem(400, 'Please record the payment received, or choose a trial or complimentary period.');
+      return db.asService(async q => {
+        const [res] = await q(`select private.assign_plan($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::bigint,$7::bigint,$8::int,$9::int,$10::timestamptz,$11::timestamptz,$12) j`,
+          [r.session.userId, w, b.plan_id, b.period, b.mode, b.agreed ?? null, b.discount, b.extra_slots, b.accounts ?? null, b.starts_at ?? null, b.expires_at ?? null, b.notes ?? null]);
+        if (b.payment) await q(`insert into manual_payments(workspace_id, amount_paise, method, reference, paid_on, billing_period, covers_from, covers_to, notes, recorded_by, verified_by, verified_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,now())`,
+          [w, b.payment.amount, b.payment.method, b.payment.reference || null, b.payment.paid_on, b.period, res.j.starts_at, res.j.expires_at, b.notes ?? null, r.session.userId]);
+        await log(q, r, 'subscription.' + (res.j.extended ? 'renewed' : 'assigned'), w, { reason: b.reason, mode: b.mode, period: b.period, expires_at: res.j.expires_at, agreed_price_paise: res.j.agreed_price_paise, payment: b.payment ? { amount: b.payment.amount, method: b.payment.method } : null });
+        return { ...res.j, ok: true }; }); });
+    s.post('/api/admin/workspaces/:id/subscription', async r => { need(r, 'manage_billing'); fresh(r); const { id: w } = id.parse(r.params), b = why.extend({ status: z.enum(['active', 'paused', 'cancelled']) }).parse(r.body);
+      return db.asService(async q => {
+        const d = await q(`update workspace_subscriptions set status=$2, updated_at=now() where workspace_id=$1 returning id`, [w, b.status]); if (!d.length) throw new Problem(404, 'This business owner has no plan yet.');
+        await q(`insert into subscription_history(workspace_id, action, detail, actor_id) values ($1,$2,$3,$4)`, [w, 'status.' + b.status, JSON.stringify({ reason: b.reason }), r.session.userId]);
+        await log(q, r, 'subscription.' + b.status, w, { reason: b.reason }); return { ok: true }; }); });
+    s.post('/api/admin/payments/:id/status', async r => { need(r, 'manage_billing'); fresh(r); const { id: pid } = id.parse(r.params), b = why.extend({ status: z.enum(['rejected', 'refunded']) }).parse(r.body);
+      return db.asService(async q => {
+        const d = await q(`update manual_payments set status=$2 where id=$1 and status='verified' returning workspace_id`, [pid, b.status]); if (!d.length) throw new Problem(404, 'Not found, or already changed.');
+        await log(q, r, 'payment.' + b.status, pid, { reason: b.reason }); return { ok: true }; }); });
     s.post('/api/admin/settings', async r => { need(r, 'manage_platform'); const b = z.object({ maintenance_mode: z.boolean(), publishing_paused: z.boolean(), paid_ai_paused: z.boolean() }).parse(r.body);
       return db.asService(async q => { await q('update platform_settings set maintenance_mode=$1, publishing_paused=$2, paid_ai_paused=$3, updated_at=now()', [b.maintenance_mode, b.publishing_paused, b.paid_ai_paused]); await log(q, r, 'platform.settings', 'platform', b); return b; }); });
 

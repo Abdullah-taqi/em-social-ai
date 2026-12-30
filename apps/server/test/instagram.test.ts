@@ -18,7 +18,7 @@ const connect = async (who: string, org: string) => stateOf((await call(who, 'PO
 const back = (state: string, code = 'c') => app.inject(`/callback?code=${code}&state=${state}`);
 before(async () => { db = await openDb(cfg); app = await buildApp(cfg, db, { rateLimit: 10000, env, fetchImpl: mockFetch });
   for (const n of ['owner', 'rival']) { T[n] = (await app.inject({ method: 'POST', url: '/api/local/signup', payload: { email: n + '@example.test', password: 'password-1', name: n } })).json().token; await call(n, 'GET', '/api/me'); }
-  a = (await call('owner', 'POST', '/api/businesses', biz('A'))).body.id; b = (await call('owner', 'POST', '/api/businesses', biz('B'))).body.id; rival = (await call('rival', 'POST', '/api/businesses', biz('Rival'))).body.id; });
+  a = (await call('owner', 'POST', '/api/businesses', biz('A'))).body.id; b = (await call('owner', 'POST', '/api/businesses', biz('B'))).body.id; rival = (await call('rival', 'POST', '/api/businesses', biz('Rival'))).body.id; await db.asOwner(q => q(`update workspace_subscriptions set limits = limits || '{"instagram_accounts":100}'`)); /* MOCK setup: room for many accounts */ });
 after(async () => { await app.close(); await db.close(); });
 
 test('connect: the secret link works once, the token is stored encrypted and never shown, the account appears', async () => {
@@ -48,7 +48,7 @@ test('an Instagram account already used by another business is never moved', asy
   assert.match((await back(await connect('owner', b))).headers.location as string, /instagram=taken$/, 'also refused inside the same agency');
 });
 test('when Meta returns several accounts, the ones owned by another business are skipped and the free one is connected', async () => {
-  const c = (await call('owner', 'POST', '/api/businesses', biz('C'))).body.id;
+  const c = (await call('owner', 'POST', '/api/businesses', biz('C'))).body.id; await db.asOwner(q => q(`update workspace_subscriptions set limits = limits || '{"instagram_accounts":100}'`)); /* MOCK setup: room for many accounts */
   accounts = [{ id: '17', username: 'shop.one' }, { id: '18', username: 'shop.two' }];   // 17 already belongs to the first business
   assert.match((await back(await connect('owner', c))).headers.location as string, /instagram=connected$/);
   assert.deepEqual((await call('owner', 'GET', `/api/businesses/${c}/instagram`)).body.accounts.map((x: any) => x.username), ['shop.two']);

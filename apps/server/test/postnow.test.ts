@@ -13,7 +13,7 @@ const call = (t: string, method: string, url: string, payload?: any, headers: Re
 before(async () => {
   db = await openDb(cfg); app = await buildApp(cfg, db, { rateLimit: 10000, env, fetchImpl: mockFetch, afterPostNow: () => { kicked++; } }); off = await buildApp(cfg, db, { rateLimit: 10000, env: {} });
   const su = async (e: string) => (await app.inject({ method: 'POST', url: '/api/local/signup', payload: { email: e, password: 'password-1', name: 'o' } })).json().token as string; t1 = await su('pn1@example.test'); t2 = await su('pn2@example.test'); for (const t of [t1, t2]) await call(t, 'GET', '/api/me');
-  org = (await call(t1, 'POST', '/api/businesses', { name: 'PN', products: 'x', region: 'r', country: 'c', goal: 'sales' })).json().id;
+  org = (await call(t1, 'POST', '/api/businesses', { name: 'PN', products: 'x', region: 'r', country: 'c', goal: 'sales' })).json().id; await db.asOwner(q => q(`update workspace_subscriptions set limits = limits || '{"instagram_accounts":100}'`)); /* MOCK setup: room for many accounts */
   const conn = randomUUID(), sealed = sealToken('mock-token', conn, keyRingFromEnv(env)!);
   acc = randomUUID(); await db.asService(async q => { await q('insert into social_connections(id, organization_id, permissions) values ($1, $2, $3)', [conn, org, ['instagram_basic', 'instagram_content_publish', 'instagram_manage_insights']]);
     await q('insert into private.connection_credentials(connection_id, ciphertext, nonce, key_version) values ($1, $2, $3, $4)', [conn, sealed.ciphertext, sealed.nonce, sealed.key_version]);

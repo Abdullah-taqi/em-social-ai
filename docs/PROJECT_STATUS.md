@@ -104,3 +104,19 @@ The owner approved the plan without choosing between these, so the recommendatio
 - Admin area now needs a two-step code in Supabase mode; a screen sets it up (authenticator app, QR picture) and asks for it. Old `make-admin` script removed.
 - Tests (65 tests became 74): the two-step code in tests is a MOCK token, so the real Supabase two-step sign-in is **not yet verified**. **Owner must do before relying on it:** in Supabase turn on TOTP multi-factor (Authentication, Multi-Factor), deploy, run the set-up for your own email, and finish two-step set-up once on the live site.
 - Not built (owner sections 33 and 34, saved as `docs/OWNER_SECTION_33_*.md` and `docs/OWNER_SECTION_34_*.md`): plans, manual payments, entitlements, renewals, feature switches at five levels, separate admin web address, emailed invitations, ending a suspended administrator's Supabase session. **Decision needed before building plans:** section 33.3 prices (EM Solo ₹999, Agency 5 to 20, extra slots) replace the earlier ₹499/₹999/₹1,499 plans (33.22 says it supersedes), so the PRD plan section must be rewritten first.
+
+## Plans and manual billing (30 December 2026)
+
+Requirements PLN-1, PLN-2, PLN-7, PLN-11 to PLN-15 (owner section 33). Migration `0012_workspace_plans.sql`.
+
+Built:
+- One subscription per workspace, with plan limits and features copied when assigned, so editing a plan later changes nothing for existing customers.
+- Section 33 plans seeded as editable rows: EM Solo, EM Agency 5/10/15/20, EM Enterprise (custom). The old Starter, Growth and Professional plans are switched off.
+- Admin, "Plans and payments" tab (new `manage_billing` permission, fresh two-step code, reason and CONFIRM, all in the activity log): assign, renew or change a plan; paid, trial or complimentary; custom price, discount, extra accounts, custom account count, start and end dates; record the payment received; pause, resume or cancel; edit plans and prices; refund or reject a payment.
+- Renewing the same plan extends from the current end (no overlap). The same payment reference cannot be recorded twice.
+- Server rules: Instagram accounts cannot exceed plan plus extra slots (database trigger); a paused, cancelled, expired or unpaid plan stops publishing features and paid AI; new workspaces start a 14-day EM Solo trial; existing workspaces got a complimentary EM Agency 5 until 31 March 2027 so live posting is not interrupted.
+- Customers see their plan, status and end date on the business page if they may see billing.
+
+Not built yet (section 33): customer upgrade/downgrade requests, renewal reminder emails, monthly post and AI allowances per plan, feature switches at five levels, AI profit reports, payment gateway (PLN-7 is Later).
+
+Checks: typecheck clean, `npm test` 75 pass, `test:db` all passed, check-docs OK. Tests that use a two-step code are MOCK-labelled.

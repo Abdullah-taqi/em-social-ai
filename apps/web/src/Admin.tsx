@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'; import { api, auth } from './api.ts'; import { Field, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts';
+import { useEffect, useState } from 'react'; import { api, auth } from './api.ts'; import { Field, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts'; import Billing from './Billing.tsx';
 // Internal area for the platform owner.
 function Overview() {
   const { data: d, error, reload } = useApi('/admin'), a = useAction(), [ask, setAsk] = useState<{ kind: string; id: string; name: string; status: string }>(); if (!d) return <Loading error={error} retry={reload} />;
@@ -65,8 +65,8 @@ function Log() {
 }
 /** The protected Super Admin area. Every request is checked on the server again; hiding this screen is not the protection. */
 export default function Admin({ me, refresh }: { me: any; refresh: () => void }) {
-  const t = w.admin, [tab, setTab] = useState<'overview' | 'admins' | 'log'>('overview');
+  const t = w.admin, [tab, setTab] = useState<'overview' | 'billing' | 'admins' | 'log'>('overview');
   if (!me.adminReady) return <><h1>Admin</h1><TwoStep done={refresh} /></>;
-  return <><h1>Admin</h1><div className="flex flex-wrap gap-2" role="tablist">{(['overview', 'admins', 'log'] as const).map(k => <button key={k} role="tab" aria-selected={tab === k} className={`btn ${tab === k ? 'btn-main' : ''}`} onClick={() => setTab(k)}>{t.tabs[k]}</button>)}</div>
-    {tab === 'overview' ? <Overview /> : tab === 'admins' ? <Administrators /> : <Log />}</>;
+  return <><h1>Admin</h1><div className="flex flex-wrap gap-2" role="tablist">{(['overview', 'billing', 'admins', 'log'] as const).map(k => <button key={k} role="tab" aria-selected={tab === k} className={`btn ${tab === k ? 'btn-main' : ''}`} onClick={() => setTab(k)}>{t.tabs[k]}</button>)}</div>
+    {tab === 'overview' ? <Overview /> : tab === 'billing' ? <Billing again={done => <TwoStep again done={done} />} /> : tab === 'admins' ? <Administrators /> : <Log />}</>;
 }

@@ -19,7 +19,10 @@ insert into organizations(id,workspace_id,name) values
  ('b0000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000002','B1');
 insert into organization_members values ('a0000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000003');
 insert into plans(id,code,name,price_paise,limits,features) values ('c0000000-0000-0000-0000-000000000001','test','Test',49900,'{}','{publishing,reels}');
-insert into subscriptions(organization_id,plan_id,price_paise,status) select id,'c0000000-0000-0000-0000-000000000001',49900,'active' from organizations;
+insert into subscriptions(organization_id,plan_id,price_paise,status) select id,'c0000000-0000-0000-0000-000000000001',49900,'active' from organizations;   -- old per-business table, kept for its access rules
+delete from workspace_subscriptions;   -- the automatic trial; the tests use their own plan
+insert into workspace_subscriptions(workspace_id,plan_id,billing_period,status,starts_at,expires_at,limits,features)
+ select id,'c0000000-0000-0000-0000-000000000001','monthly','active',now()-interval '1 day',now()+interval '30 days','{"instagram_accounts":3}','{publishing,reels}' from workspaces;
 insert into social_connections(organization_id) select id from organizations;
 insert into social_accounts(id,organization_id,connection_id,external_id,username)
  select gen_random_uuid(), organization_id, id, 'ig-'||organization_id, 'user' from social_connections;
@@ -55,6 +58,11 @@ reset role;
 update organization_members set can_view_billing=true;
 set role authenticated;
 select t.ok((select count(*)=1 from subscriptions),'Billing access works once delegated');
+reset role; set request.jwt.claim.sub='00000000-0000-0000-0000-000000000002'; set role authenticated;
+select t.ok((select count(*)=1 and min(workspace_id::text)='10000000-0000-0000-0000-000000000002' from workspace_subscriptions),'Isolation: a workspace sees only its own plan');
+select t.throws($$select 1 from manual_payments$$,'Isolation: customers cannot read the payment ledger');
+select t.throws($$insert into workspace_subscriptions(workspace_id,plan_id,billing_period,status,starts_at,expires_at) values ('10000000-0000-0000-0000-000000000002','c0000000-0000-0000-0000-000000000001','monthly','active',now(),now()+interval '1 day') on conflict (workspace_id) do update set status='active'$$,'Isolation: customers cannot give themselves a plan');
+reset role; set request.jwt.claim.sub='00000000-0000-0000-0000-000000000003'; set role authenticated;
 reset role; update profiles set status='suspended' where id='00000000-0000-0000-0000-000000000003'; set role authenticated;
 select t.ok((select count(*)=0 from organizations),'Suspended user loses access');
 reset role;
