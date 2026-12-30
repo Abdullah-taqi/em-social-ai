@@ -26,19 +26,26 @@ function List({ id }: { id: string }) {
     {note && <p role="status" className="rounded-lg bg-brand-soft px-4 py-3 font-semibold">{note}</p>}<Problem error={a.error} />
     {filter === 'waiting' && data.length > 1 && <button className="btn justify-self-start" onClick={() => setPicked(picked.length === data.length ? [] : data.map(c => c.id))}>{picked.length === data.length ? w.content.pickNone : w.content.pickAll}</button>}
     {!data.length ? <div className="card max-w-xl"><h2>{filter === 'waiting' ? t.empty : t.emptyAll}</h2><p className="mt-2 text-quiet">{t.line}</p></div> : <div className="grid gap-4 md:grid-cols-2">{data.map(c => <Card key={c.id} c={c} tz={tz} to={`/b/${id}/content/${c.id}`}
-      extra={c.status === 'pending_approval' && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5 accent-brand" checked={picked.includes(c.id)} onChange={e => setPicked(p => e.target.checked ? [...p, c.id] : p.filter(x => x !== c.id))} />{w.content.pick}</label>} />)}</div>}
+      extra={c.status === 'pending_approval' && <><button className="btn btn-main" disabled={a.busy} onClick={() => a.run(async () => { await api('/content/approve', 'POST', { items: [{ id: c.id, version: c.current_version }] }); setNote(`1 ${t.approvedN}`); reload(); })}>{t.approve}</button><label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5 accent-brand" checked={picked.includes(c.id)} onChange={e => setPicked(p => e.target.checked ? [...p, c.id] : p.filter(x => x !== c.id))} />{w.content.pick}</label></>} />)}</div>}
     {picked.length > 0 && <div className="fixed inset-x-0 bottom-16 z-20 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-line bg-white p-3 shadow-lg md:bottom-6"><span className="font-semibold">{picked.length} {t.selected}</span><button className="btn btn-main" disabled={a.busy} onClick={approve}>{t.approveSelected}</button></div>}</>;
 }
 function PostNow({ c, reload }: { c: any; reload: () => void }) {
-  const t = w.postNow, a = useAction(), [ask, setAsk] = useState(false), [acct, setAcct] = useState<string>(c.accounts?.[0]?.id ?? ''), busy = ['scheduled', 'publishing'].includes(c.status);
-  useEffect(() => { if (!busy) return; const i = setInterval(reload, 5000); return () => clearInterval(i); }, [busy, reload]);
+  const t = w.postNow, a = useAction(), [ask, setAsk] = useState<'' | 'now' | 'sched'>(''), [acct, setAcct] = useState<string>(c.social_account_id ?? c.accounts?.[0]?.id ?? ''), publishing = c.status === 'publishing', waiting = c.status === 'scheduled',
+    [when, setWhen] = useState(() => c.scheduled_at && new Date(c.scheduled_at) > new Date() ? local(c.scheduled_at, c.timezone) : '');
+  useEffect(() => { if (!publishing && !waiting) return; const i = setInterval(reload, publishing ? 5000 : 30000); return () => clearInterval(i); }, [publishing, waiting, reload]);
   if (c.status === 'published') return <section className="card max-w-2xl bg-good-soft"><h2>{t.done}</h2><p>{t.check}</p></section>;
-  if (busy) return <section className="card max-w-2xl" role="status"><h2>{t.title}</h2><p>{t.busy}</p></section>;
+  if (publishing) return <section className="card max-w-2xl" role="status"><h2>{t.title}</h2><p>{t.busy}</p></section>;
+  if (waiting) return <section className="card grid max-w-2xl gap-3 bg-good-soft" role="status"><h2>{t.schedDone}</h2><p>{t.schedOn} <b>@{c.accounts.find((x: any) => x.id === c.social_account_id)?.username}</b> {fmt(c.scheduled_at, c.timezone)}. {t.waitNote}</p><Problem error={a.error} />
+    <button className="btn justify-self-start" disabled={a.busy} onClick={() => a.run(() => api(`/content/${c.id}/unschedule`, 'POST')).then(ok => ok && reload())}>{t.cancel}</button></section>;
   if (c.status !== 'approved') return null;
-  const name = c.accounts.find((x: any) => x.id === acct)?.username;
+  const name = c.accounts.find((x: any) => x.id === acct)?.username, go = (path: string, body: object) => a.run(() => api(`/content/${c.id}/${path}`, 'POST', { expected: c.current_version, account: acct, ...body })).then(ok => { setAsk(''); if (ok) reload(); }),
+    soon = !when;
   return <section className="card grid max-w-2xl gap-3"><h2>{t.title}</h2>
-    {!c.accounts.length ? <p>{t.needConnect}</p> : !c.media.length ? <p>{t.needMedia}</p> : !ask ? <><p>{t.ready}</p>{c.accounts.length > 1 && <label className="grid gap-1">{t.to}<select value={acct} onChange={e => setAcct(e.target.value)}>{c.accounts.map((x: any) => <option key={x.id} value={x.id}>@{x.username}</option>)}</select></label>}<button className="btn btn-main justify-self-start" onClick={() => setAsk(true)}>{t.button}</button></>
-      : <><p className="font-semibold">{t.confirm} @{name}.</p><p>{t.warn}</p><Problem error={a.error} /><div className="flex flex-wrap gap-3"><button className="btn btn-main" disabled={a.busy} onClick={() => a.run(() => api(`/content/${c.id}/post-now`, 'POST', { expected: c.current_version, account: acct, confirm: 'POST' })).then(ok => { setAsk(false); if (ok) reload(); })}>{t.yes}</button><button className="btn" disabled={a.busy} onClick={() => setAsk(false)}>{t.no}</button></div></>}</section>;
+    {!c.accounts.length ? <p>{t.needConnect}</p> : !c.media.length ? <p>{t.needMedia}</p> : !ask ? <>{c.accounts.length > 1 && <label className="grid gap-1">{t.to}<select value={acct} onChange={e => setAcct(e.target.value)}>{c.accounts.map((x: any) => <option key={x.id} value={x.id}>@{x.username}</option>)}</select></label>}
+      <label className="grid gap-1">{t.when} <span className="text-sm text-quiet">({w.post.yourTime})</span><input type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} /></label><Problem error={a.error} />
+      <div className="flex flex-wrap gap-3"><button className="btn btn-main" disabled={soon} title={soon ? t.pickTime : undefined} onClick={() => setAsk('sched')}>{t.schedGo}</button><button className="btn" onClick={() => setAsk('now')}>{t.now}</button></div></>
+      : <><p className="font-semibold">{ask === 'now' ? <>{t.confirm} @{name}.</> : <>{t.schedConfirm} @{name} {when.replace('T', ` ${t.at} `)}.</>}</p><p>{ask === 'now' ? t.warn : t.schedWarn}</p><Problem error={a.error} />
+        <div className="flex flex-wrap gap-3"><button className="btn btn-main" disabled={a.busy} onClick={() => ask === 'now' ? go('post-now', { confirm: 'POST' }) : go('schedule', { when, confirm: 'SCHEDULE' })}>{ask === 'now' ? t.yes : t.schedYes}</button><button className="btn" disabled={a.busy} onClick={() => setAsk('')}>{t.no}</button></div></>}</section>;
 }
 function Review({ id, cid }: { id: string; cid: string }) {
   const { data: c, error, reload } = useApi(`/content/${cid}`), a = useAction(), go = useNavigate(), [mode, setMode] = useState<'view' | 'edit' | 'move' | 'reject'>('view'), t = w.post; if (!c) return <Loading error={error} retry={reload} />;
@@ -79,11 +86,11 @@ const Words = ({ c }: { c?: any }) => { const t = w.post; return <>
   <Field label={t.hashtags} hint={t.hashtagsHint}>{i => <input id={i} name="hashtags" maxLength={1000} defaultValue={(c?.hashtags ?? []).map((h: string) => '#' + h).join(' ')} />}</Field></>; };
 function Write({ id }: { id: string }) {
   const a = useAction(), go = useNavigate(), t = w.post;
-  const submit = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>, send = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'send';
-    a.run(async () => { const r = await api(`/businesses/${id}/content`, 'POST', { format: f.format, hook: f.hook, caption: f.caption, cta: f.cta, hashtags: f.hashtags, when: f.when || null, submit: send }); go(`/b/${id}/content/${r.id}`); }); };
+  const submit = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>, how = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value'), send = how === 'send' || how === 'approve';
+    a.run(async () => { const r = await api(`/businesses/${id}/content`, 'POST', { format: f.format, hook: f.hook, caption: f.caption, cta: f.cta, hashtags: f.hashtags, when: f.when || null, submit: send }); if (how === 'approve') await api('/content/approve', 'POST', { items: [{ id: r.id, version: 1 }] }); go(`/b/${id}/content/${r.id}`); }); };
   return <><Link className="link" to={`/b/${id}/content`}>← {t.back}</Link><h1>{t.newTitle}</h1><p className="max-w-xl text-quiet">{t.newLine}</p>
     <form className="card grid max-w-2xl gap-4" onSubmit={submit}>
       <Field label={t.kind}>{i => <select id={i} name="format">{Object.entries(w.kind).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}</Field>
       <Words /><Field label={t.when} hint={t.yourTime}>{i => <input id={i} name="when" type="datetime-local" />}</Field><Problem error={a.error} />
-      <div className="flex flex-wrap gap-3"><button className="btn btn-main" name="submit" value="send" disabled={a.busy}>{t.send}</button><button className="btn" name="submit" value="draft" disabled={a.busy}>{t.draft}</button></div></form></>;
+      <div className="flex flex-wrap gap-3"><button className="btn btn-main" name="submit" value="approve" disabled={a.busy}>{w.content.approveSend}</button><button className="btn" name="submit" value="send" disabled={a.busy}>{t.send}</button><button className="btn" name="submit" value="draft" disabled={a.busy}>{t.draft}</button></div></form></>;
 }

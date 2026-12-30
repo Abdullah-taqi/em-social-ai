@@ -47,3 +47,35 @@ test('a changed post must be approved again before it can be posted now', async 
 test('posting stays off with a plain message when Instagram is not switched on', async () => {
   const r = await off.inject({ method: 'POST', url: `/api/content/${randomUUID()}/post-now`, payload: { expected: 1, confirm: 'POST' }, headers: { authorization: 'Bearer ' + t1 } }); assert.equal(r.statusCode, 503); assert.match(r.json().message, /not switched on/);
 });
+test('IG-7: scheduling links one approved post to one account and the worker posts it only at that time; it can be taken back', async () => {
+  const asset = (await db.asService(q => q<{ id: string }>('select id from media_assets where organization_id = $1 limit 1', [org])))[0].id, id = await post();
+  await call(t1, 'PUT', `/api/content/${id}/media`, { expected: 1, assets: [asset] });
+  const at = (h: number) => new Date(Date.now() + h * 3600_000 + 5.5 * 3600_000).toISOString().slice(0, 16);   // the business time zone is India, 5.5 hours ahead
+  const sch = (body: object) => call(t1, 'POST', `/api/content/${id}/schedule`, body);
+  assert.equal((await sch({ expected: 2, when: at(3), confirm: 'SCHEDULE' })).statusCode, 409, 'not approved yet');
+  await call(t1, 'POST', '/api/content/approve', { items: [{ id, version: 2 }] });
+  assert.equal((await sch({ expected: 2, when: at(3) })).statusCode, 400, 'the word SCHEDULE is required');
+  assert.equal((await sch({ expected: 2, when: at(-1), confirm: 'SCHEDULE' })).statusCode, 400, 'the past is refused');
+  assert.equal((await sch({ expected: 2, when: at(24 * 120), confirm: 'SCHEDULE' })).statusCode, 400, 'too far ahead is refused');
+  assert.equal((await call(t2, 'POST', `/api/content/${id}/schedule`, { expected: 2, when: at(3), confirm: 'SCHEDULE' })).statusCode, 404, 'another business cannot');
+  assert.equal(await pub().tick(), 0, 'an approved post is never picked up on its own');
+  const before = calls.filter(c => c.path.endsWith('/media_publish')).length;
+  assert.equal((await sch({ expected: 2, when: at(3), confirm: 'SCHEDULE' })).json().status, 'scheduled');
+  assert.equal(await pub().tick(), 0, 'not yet time: nothing is sent'); assert.equal(calls.filter(c => c.path.endsWith('/media_publish')).length, before);
+  assert.equal((await sch({ expected: 2, when: at(4), confirm: 'SCHEDULE' })).statusCode, 409, 'scheduling twice does not double up');
+  assert.equal((await call(t1, 'POST', `/api/content/${id}/unschedule`)).json().status, 'approved'); assert.equal(await pub().tick(), 0);
+  assert.equal((await call(t1, 'GET', `/api/content/${id}`)).json().status, 'approved', 'taken back: still approved, no account link');
+  assert.equal((await sch({ expected: 2, when: at(3), confirm: 'SCHEDULE' })).statusCode, 200, 'it can be scheduled again');
+  await db.asService(q => q(`update content_items set scheduled_at = now() - interval '1 minute' where id = $1`, [id]));   // the time arrives
+  assert.equal(await pub().tick(), 1); assert.equal((await call(t1, 'GET', `/api/content/${id}`)).json().status, 'published');
+  assert.equal(calls.filter(c => c.path.endsWith('/media_publish')).length, before + 1, 'exactly one publish request');
+  await pub().tick(); assert.equal(calls.filter(c => c.path.endsWith('/media_publish')).length, before + 1);
+});
+test('IG-7: a post that is more than an hour late is held for review, never posted late', async () => {
+  const asset = (await db.asService(q => q<{ id: string }>('select id from media_assets where organization_id = $1 limit 1', [org])))[0].id, id = await post();
+  await call(t1, 'PUT', `/api/content/${id}/media`, { expected: 1, assets: [asset] }); await call(t1, 'POST', '/api/content/approve', { items: [{ id, version: 2 }] });
+  await call(t1, 'POST', `/api/content/${id}/schedule`, { expected: 2, when: new Date(Date.now() + 3 * 3600_000 + 5.5 * 3600_000).toISOString().slice(0, 16), confirm: 'SCHEDULE' });
+  const before = calls.filter(c => c.path.endsWith('/media_publish')).length;
+  await db.asService(q => q(`update content_items set scheduled_at = now() - interval '2 hours' where id = $1`, [id])); await pub().tick();
+  const d = (await call(t1, 'GET', `/api/content/${id}`)).json(); assert.equal(d.status, 'needs_review'); assert.equal(d.attention_reason, 'missed_time'); assert.equal(calls.filter(c => c.path.endsWith('/media_publish')).length, before);
+});

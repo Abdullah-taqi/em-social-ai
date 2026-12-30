@@ -52,6 +52,21 @@ export async function contentRoutes(s: FastifyInstance, db: Db, cfg: Config, env
       if (m.n < (c.format === 'carousel' ? 2 : 1)) throw new Problem(400, c.format === 'carousel' ? 'A carousel needs at least two photos. Please add them first.' : 'This post has no picture or video yet. Please add one first.');
       return (await q('select post_now($1, $2, $3) status', [id, b.expected, account]))[0]; });
     afterPostNow?.(); return out; });
+  // Schedules one approved post on one account at a chosen time (IG-7). The worker then posts it by itself at that time.
+  s.post('/api/content/:id/schedule', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async r => { const { id } = z.object({ id: uid }).parse(r.params),
+      b = z.object({ expected: z.number().int().positive(), account: uid.optional(), when: when.nullable().default(null), confirm: z.literal('SCHEDULE') }).parse(r.body);
+    if (!instagramReady(env)) throw new Problem(503, 'Posting to Instagram is not switched on yet. Please try again later.');
+    const out = await user(r, async q => { const [c] = await q('select organization_id, format, scheduled_at, timezone from content_items join organizations o on o.id = organization_id where content_items.id = $1', [id]); if (!c) throw gone();
+      const accts = await q(`select a.id from social_accounts a join social_connections k on k.id = a.connection_id where a.organization_id = $1 and a.status = 'connected' and k.status = 'active'`, [c.organization_id]);
+      const account = b.account ?? (accts.length === 1 ? accts[0].id : null); if (!account) throw new Problem(400, accts.length ? 'Please choose which Instagram account to post to.' : 'Connect an Instagram account in Settings first.');
+      if (!b.when && !c.scheduled_at) throw new Problem(400, 'Please choose a date and time.');
+      const [m] = await q(`select count(*)::int n from content_assets ca join media_assets a on a.id = ca.asset_id and a.status = 'ready' where ca.content_item_id = $1 and ca.version = $2 and ca.role = 'source'`, [id, b.expected]);
+      if (m.n < (c.format === 'carousel' ? 2 : 1)) throw new Problem(400, c.format === 'carousel' ? 'A carousel needs at least two photos. Please add them first.' : 'This post has no picture or video yet. Please add one first.');
+      return (await q(`select schedule_post($1, $2, $3, ${b.when ? LOCAL('$4::text', '$5::uuid') : '$4::timestamptz'}) status`, [id, b.expected, account, b.when ?? c.scheduled_at, ...(b.when ? [c.organization_id] : [])]))[0]; });
+    afterPostNow?.(); return out; });
+  // Takes a scheduled post back before it starts going out.
+  s.post('/api/content/:id/unschedule', async r => { const { id } = z.object({ id: uid }).parse(r.params);
+    return user(r, async q => { const [c] = await q('select 1 from content_items where id = $1', [id]); if (!c) throw gone(); return (await q('select unschedule_post($1) status', [id]))[0]; }); });
   // Choose the pictures or videos for a post. Changing them is a change to the post: new version, approval withdrawn.
   s.put('/api/content/:id/media', async r => { const { id } = z.object({ id: uid }).parse(r.params), b = z.object({ expected: z.number().int().positive(), assets: z.array(uid).max(10) }).parse(r.body);
     return user(r, async q => { const [c] = await q('select format from content_items where id = $1', [id]); if (!c) throw gone();

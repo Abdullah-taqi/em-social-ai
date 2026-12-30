@@ -18,7 +18,6 @@ export function Calendar({ id }: { id: string }) {
   const ready = !!tz && !!today && !!anchor && Array.isArray(data);
   const month = (d: string, n: number) => { const x = new Date(d.slice(0, 8) + '01T00:00:00Z'); x.setUTCMonth(x.getUTCMonth() + n); return x.toISOString().slice(0, 10); };
   const step = (n: number) => { if (!anchor) return; setAt(view === 'week' ? add(anchor, 7 * n) : month(anchor, n)); setPick(undefined); };
-  useEffect(() => { const on = (e: KeyboardEvent) => { const el = e.target as HTMLElement; if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || e.ctrlKey || e.metaKey) return; if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); else if (e.key.toLowerCase() === 't') { setAt(today); setPick(undefined); } }; addEventListener('keydown', on); return () => removeEventListener('keydown', on); });
   if (!ready) return <Loading error={error} retry={reload} />;
   const by: Record<string, any[]> = {}; for (const c of data) (by[dayKey(c.scheduled_at, tz)] ??= []).push(c);
   const range = view === 'week' ? `${label(first, { day: 'numeric', month: 'short' })} – ${label(add(first, 6), { day: 'numeric', month: 'short', year: 'numeric' })}` : label(anchor, { month: 'long', year: 'numeric' });
