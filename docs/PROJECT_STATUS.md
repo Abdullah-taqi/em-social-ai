@@ -122,3 +122,10 @@ Not built yet (section 33): customer upgrade/downgrade requests, renewal reminde
 Checks: typecheck clean, `npm test` 75 pass, `test:db` all passed, check-docs OK. Tests that use a two-step code are MOCK-labelled.
 
 Plan requests (PLN-16, migration `0013_plan_requests.sql`): owners ask to renew, upgrade, downgrade or add an account from Settings; Admin shows open requests on the Plans and payments tab with Assign, Done and Dismiss. Checks: typecheck clean, 76 tests pass, test:db passed, check-docs OK, build OK.
+
+## Phase 0, Test 4: 24-hour token check (1 January 2027)
+
+- **Passed (owner report, 1 Jan 2027, about 10:42 PM IST, `/phase0/check`).** The owner reports the page said "Token still works". The token was saved about 2 days earlier for `@lebras.studio`. Lifetime reported when issued: not reported. Permissions shown: instagram_basic, instagram_manage_comments, instagram_manage_insights, instagram_content_publish, instagram_manage_messages, public_profile. Accounts it can reach: `@puritanical.in`, `@lebras.studio`. Posting allowance 0 of 100 used. Nothing was posted. Reported by the owner; the exact time on the page was not passed on.
+- The 24-hour gate in PRD is met. The **7-day check is still due** (about 6 January 2027, 7 days after saving). If it fails, stop and rethink.
+- Outside customers still may not connect until the 7-day check and the other must-pass tests pass.
+- Note: Meta does not report the token's lifetime, so only repeated checks show whether it lasts.
