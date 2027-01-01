@@ -4,7 +4,7 @@ type Step = { label: string; ok: boolean; to?: string };
 export function Home({ id }: { id: string }) {
   const { data: b, error, reload } = useApi(`/businesses/${id}`), t = w.home; if (!b) return <Loading error={error} retry={reload} />;
   const held = b.status !== 'active', paused = b.publishing_paused || b.workspace_paused, waiting = b.waiting > 0 && !paused;
-  const steps: Step[] = [{ label: w.create.go.replace('Create my', 'Create your'), ok: true }, { label: t.details, ok: !!b.description, to: `/b/${id}/business` }, { label: 'Connect Instagram', ok: b.connected > 0, to: `/b/${id}/settings` },
+  const steps: Step[] = [{ label: w.create.go.replace('Create my', 'Create your'), ok: true }, { label: t.details, ok: !!b.description, to: `/b/${id}/business` }, { label: 'Tell your AI how your posts should sound', ok: !!b.brand_ready, to: `/b/${id}/business` }, { label: 'Connect Instagram', ok: b.connected > 0, to: `/b/${id}/settings` },
     { label: 'Add photos and videos', ok: b.photos > 0, to: `/b/${id}/media` }, { label: 'Approve your first week', ok: !!b.has_approved, to: `/b/${id}/content` }];
   const done = steps.filter(s => s.ok).length, finished = done === steps.length;
   const head = held ? t.held : b.workspace_paused ? t.pausedAll : paused ? t.paused : waiting ? `${b.waiting} ${b.waiting === 1 ? t.waitingOne : t.waitingMany}` : !b.description ? t.details : `${b.name} ${t.ready}`;

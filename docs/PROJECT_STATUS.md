@@ -135,3 +135,15 @@ Plan requests (PLN-16, migration `0013_plan_requests.sql`): owners ask to renew,
 - **Passed (read from the live database, 1 Jan 2027).** The owner scheduled a Story on Puritanical Healthcare for 11:07 PM IST (17:37 UTC) in the app. At 17:37:29 UTC the database showed it **published**, with one publish attempt **succeeded**. So the scheduler and publisher worked end to end on the free Render plan, on time, for a real account (PUB-*, SCH-*). Before this, `@lebras.studio` had a scheduled-then-published image on 30 Dec.
 - Lesson from the test: the owner first saw "Please choose a time in the future" because the time saved with the post was already past, and pressed only Approve. The post stays "Approved" until Schedule is confirmed. A later change could make the screen say this more clearly.
 - Not yet verified: that the Story appears on the Instagram profile (owner to confirm by looking), and a scheduled post while the server is asleep.
+
+## Brand memory (1 January 2027)
+
+Requirements BRD-1 to BRD-4, partly BRD-9. Migration `0014_brand_instructions.sql`.
+
+Built: on **About my business**, new boxes for tone, look, caption style, languages, words to use, words never to use and topics never to write about, saved to `brand_profiles` with a short plain summary (built from the boxes, no AI call) for later reuse in every AI request. **Tell your AI what you prefer**: free text (up to 5,000 characters) where every save is a new version, and an older version can be brought back as a new copy. "What your AI knows about you" shows the summary. Home's first-steps list has a new step for it. Only people with access to the business can read or change it (tested, including another business).
+
+Not built yet: conflict warnings (BRD-5), "Remember this preference" on change requests (BRD-6), reference designs (BRD-7, BRD-8), learning from approvals (BRD-10), customer-verified product facts (BRD-11). The AI writing itself is not built, so nothing reads this summary yet.
+
+Also: the post box now says plainly when a post is approved but not yet scheduled, and past times are refused before sending.
+
+Checks: typecheck clean, 77 tests pass, test:db all passed, check-docs OK, build OK; phone layout checked on a 390 px screenshot.
