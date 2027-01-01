@@ -147,3 +147,13 @@ Not built yet: conflict warnings (BRD-5), "Remember this preference" on change r
 Also: the post box now says plainly when a post is approved but not yet scheduled, and past times are refused before sending.
 
 Checks: typecheck clean, 77 tests pass, test:db all passed, check-docs OK, build OK; phone layout checked on a 390 px screenshot.
+
+## Failure alerts (1 January 2027)
+
+Requirements IG-7 (notify on failure) and UX-8 (notifications in the app). Migration `0015_alerts.sql`.
+
+Built: the database now writes an alert, once per change, for every person who looks after a business (the owner, and anyone invited to it) when a post becomes **failed** or **needs review** (any cause: Instagram refused it, access lost, result unknown, more than an hour late, missing picture) and when an Instagram account becomes **needs reconnect**. A **bell** with an unread count sits in the phone and desktop headers (checked every minute). The **Alerts** page shows each alert in plain words (the same wording as the post page), links to the post or to Settings, and can mark one or all as read. People only ever see their own alerts (tested, including another business).
+
+Not built: email and browser push (UX-8 asks for them). Supabase's free email allows only a few messages an hour, so email needs a proper email sender first (see the password reset problem). Alerts for token about to expire, plan ending, and weekly approval reminders are also not built.
+
+Checks: typecheck clean, 78 tests pass, test:db, check-docs and build run before the commit.

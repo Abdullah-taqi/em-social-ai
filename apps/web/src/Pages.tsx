@@ -67,3 +67,14 @@ export function More({ id, me, showAll }: { id: string; me: any; showAll: boolea
   return <><div><h1>{t.title}</h1><p className="mt-1 text-quiet">{t.line}</p></div><ul className="card divide-y divide-line p-0 md:max-w-lg">{rows.map(([k, label, to]) => <li key={k}><Link to={to} className="flex min-h-14 items-center gap-3 px-4 transition-colors hover:bg-brand-soft"><span className="grid size-9 place-items-center rounded-xl bg-brand-soft text-brand"><Icon name={k} /></span><span className="flex-1 font-semibold">{label}</span><Icon name="chevron" className="size-5 text-quiet" /></Link></li>)}
     <li><button className="flex min-h-14 w-full items-center gap-3 px-4 text-left transition-colors hover:bg-bad-soft" onClick={() => auth.signOut()}><span className="grid size-9 place-items-center rounded-xl bg-bad-soft text-bad"><Icon name="logout" /></span><span className="flex-1 font-semibold text-bad">{w.auth.out}</span></button></li></ul></>;
 }
+
+/** Alerts: what did not go out and what needs the owner (UX-8, IG-7). Reasons use the same plain words as the post page. */
+export function Alerts({ id }: { id: string }) {
+  const t = w.alerts, { data, error, reload } = useApi('/notifications'), a = useAction(); if (!data) return <Loading error={error} retry={reload} />;
+  const read = (x?: string) => a.run(() => api('/notifications/read', 'POST', x ? { id: x } : {})).then(() => { reload(); window.dispatchEvent(new Event('alerts-changed')); });
+  return <><div className="flex flex-wrap items-center justify-between gap-3"><div><h1>{t.title}</h1><p className="mt-1 text-quiet">{t.line}</p></div>{data.unread > 0 && <button className="btn" disabled={a.busy} onClick={() => read()}>{t.markAll}</button>}</div><Problem error={a.error} />
+    {data.items.length ? <ul className="card divide-y divide-line p-0 md:max-w-2xl">{data.items.map((n: any) => { const post = n.kind === 'post_problem', acct = n.kind === 'account_reconnect', org = n.organization_id ?? id;
+      return <li key={n.id} className="grid gap-1 px-4 py-3"><p className="flex flex-wrap items-center gap-2 font-semibold">{!n.read_at && <Tag tone="warn">{t.new}</Tag>}{post ? t.post : acct ? t.account : t.unknown}</p>
+        <p>{post ? (w.attention[n.body.reason] ?? t.unknown) : acct ? `${t.accountLine} @${n.body.account}. ${t.accountNote}` : ''}</p><p className="text-sm text-quiet">{new Date(n.created_at).toLocaleString('en-IN')}</p>
+        <div className="flex flex-wrap gap-3 pt-1">{post && <Link className="btn" to={`/b/${org}/content/${n.body.item}`} onClick={() => read(n.id)}>{t.open}</Link>}{acct && <Link className="btn" to={`/b/${org}/settings`} onClick={() => read(n.id)}>{t.reconnect}</Link>}{!n.read_at && <button className="btn" disabled={a.busy} onClick={() => read(n.id)}>{w.admin.billing.handled}</button>}</div></li>; })}</ul> : <p className="card md:max-w-2xl">{t.none}</p>}</>;
+}
