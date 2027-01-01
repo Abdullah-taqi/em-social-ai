@@ -50,7 +50,7 @@ test('moving the time keeps approval; a past time and empty or oversized text ar
   await call('owner', 'POST', '/api/content/approve', { items: [{ id, version: 1 }] });
   assert.equal((await call('owner', 'POST', `/api/content/${id}/reschedule`, { when: future(7, '18:00') })).status, 200);
   const g = (await call('owner', 'GET', `/api/content/${id}`)).body; assert.equal(g.status, 'approved'); assert.equal(new Date(g.scheduled_at).toISOString().slice(11, 16), '12:30');
-  const past = await call('owner', 'POST', `/api/content/${id}/reschedule`, { when: '2020-01-01T10:00' }); assert.equal(past.status, 400); assert.match(past.body.message, /future/);
+  const past = await call('owner', 'POST', `/api/content/${id}/reschedule`, { when: '2020-01-01T10:00' }); assert.equal(past.status, 400); assert.match(past.body.message, /at least 3 minutes/);
   assert.equal((await call('owner', 'POST', `/api/businesses/${biz}/content`, post({ hook: '', caption: '' }))).status, 400);
   assert.equal((await call('owner', 'POST', `/api/businesses/${biz}/content`, post({ caption: 'x'.repeat(2201) }))).status, 400);
   assert.equal((await call('owner', 'POST', `/api/businesses/${biz}/content`, post({ when: '2020-01-01T10:00' }))).status, 400);

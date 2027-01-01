@@ -39,7 +39,7 @@ function PostNow({ c, reload }: { c: any; reload: () => void }) {
     <button className="btn justify-self-start" disabled={a.busy} onClick={() => a.run(() => api(`/content/${c.id}/unschedule`, 'POST')).then(ok => ok && reload())}>{t.cancel}</button></section>;
   if (c.status !== 'approved') return null;
   const name = c.accounts.find((x: any) => x.id === acct)?.username, go = (path: string, body: object) => a.run(() => api(`/content/${c.id}/${path}`, 'POST', { expected: c.current_version, account: acct, ...body })).then(ok => { setAsk(''); if (ok) reload(); }),
-    soon = !when, past = !!when && new Date(when).getTime() <= Date.now(), nowMin = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    soon = !when, past = !!when && new Date(when).getTime() < Date.now() + 3 * 60000, nowMin = new Date(Date.now() + 3 * 60000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   return <section className="card grid max-w-2xl gap-3"><h2>{t.title}</h2><p role="status" className="rounded-lg bg-warn-soft px-3 py-2 text-warn">{t.notYet}</p>
     {!c.accounts.length ? <p>{t.needConnect}</p> : !c.media.length ? <p>{t.needMedia}</p> : !ask ? <>{c.accounts.length > 1 && <label className="grid gap-1">{t.to}<select value={acct} onChange={e => setAcct(e.target.value)}>{c.accounts.map((x: any) => <option key={x.id} value={x.id}>@{x.username}</option>)}</select></label>}
       <label className="grid gap-1">{t.when} <span className="text-sm text-quiet">({w.post.yourTime})</span><input type="datetime-local" min={nowMin} value={when} onChange={e => setWhen(e.target.value)} /></label>{past && <p role="alert" className="text-bad">{t.past}</p>}<Problem error={a.error} />
