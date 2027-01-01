@@ -129,3 +129,9 @@ Plan requests (PLN-16, migration `0013_plan_requests.sql`): owners ask to renew,
 - The 24-hour gate in PRD is met. The **7-day check is still due** (about 6 January 2027, 7 days after saving). If it fails, stop and rethink.
 - Outside customers still may not connect until the 7-day check and the other must-pass tests pass.
 - Note: Meta does not report the token's lifetime, so only repeated checks show whether it lasts.
+
+## First scheduled post, live (1 January 2027)
+
+- **Passed (read from the live database, 1 Jan 2027).** The owner scheduled a Story on Puritanical Healthcare for 11:07 PM IST (17:37 UTC) in the app. At 17:37:29 UTC the database showed it **published**, with one publish attempt **succeeded**. So the scheduler and publisher worked end to end on the free Render plan, on time, for a real account (PUB-*, SCH-*). Before this, `@lebras.studio` had a scheduled-then-published image on 30 Dec.
+- Lesson from the test: the owner first saw "Please choose a time in the future" because the time saved with the post was already past, and pressed only Approve. The post stays "Approved" until Schedule is confirmed. A later change could make the screen say this more clearly.
+- Not yet verified: that the Story appears on the Instagram profile (owner to confirm by looking), and a scheduled post while the server is asleep.
