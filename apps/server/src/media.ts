@@ -111,11 +111,11 @@ export async function mediaRoutes(s: FastifyInstance, cfg: Config, db: Db, env: 
   const link = (id: string, seconds = 900) => mediaLink(key, '', id, seconds);   // relative: works on whatever address the app is opened at
   // Signed-in area. Raw file bodies, one file per request.
   s.addContentTypeParser(TYPES, { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
-  s.get('/api/businesses/:id/media', async r => { const { id } = z.object({ id: z.uuid() }).parse(r.params);
+  s.get('/api/businesses/:id/media', async r => { const { id } = z.object({ id: z.uuid() }).parse(r.params), { designs } = z.object({ designs: z.enum(['0', '1']).default('0') }).parse(r.query);   // Photos shows only the customer's own files; finished designs are only listed when asked for (to attach to a post)
     return user(r, async q => {
       const rows = await q(`select a.id, a.media_type, a.bytes, a.width, a.height, a.duration_ms, a.user_note, a.original_name, a.created_at,
           (select count(*)::int from content_assets ca where ca.asset_id = a.id) as used,
-          (select coalesce(sum(bytes),0) from media_assets t where t.organization_id = $1) as used_bytes from media_assets a where a.organization_id = $1 and a.purpose = 'library' and a.status = 'ready' order by a.created_at desc limit 500`, [id]);
+          (select coalesce(sum(bytes),0) from media_assets t where t.organization_id = $1) as used_bytes from media_assets a where a.organization_id = $1 and a.purpose = 'library' and a.status = 'ready' ${designs === '1' ? '' : 'and a.design_meta is null'} order by a.created_at desc limit 500`, [id]);
       let used = rows.length ? Number(rows[0].used_bytes) : 0;
       if (!rows.length) { if (!(await q('select 1 from organizations where id = $1', [id])).length) throw gone(); used = Number((await q(`select coalesce(sum(bytes),0) b from media_assets where organization_id = $1`, [id]))[0].b); }
       return { items: rows.map(({ used_bytes: _u, ...x }) => ({ ...x, bytes: Number(x.bytes), url: link(x.id) })), used_bytes: used, limit_bytes: cap }; }); });

@@ -53,5 +53,6 @@ test('DSN-12: a post with your own headline uses the plain frame, the typed word
   assert.match(a, /^data:image\/jpeg/); assert.notEqual(a, b, 'the headline is drawn'); assert.equal(c, d, 'a festival design never takes typed words');
   assert.equal((await call(amy, 'POST', `/api/businesses/${org}/designs/preview`, { festival: 'custom', headline: 'x'.repeat(31), look: 'classic', format: 'feed', media_id: photo })).statusCode, 400);
   const saved = await call(amy, 'POST', `/api/businesses/${org}/designs`, { festival: 'custom', headline: 'New\u0000 arrivals', look: 'classic', format: 'story', media_id: photo }); assert.equal(saved.statusCode, 200);
-  const lib = (await call(amy, 'GET', `/api/businesses/${org}/media`)).json().items as any[]; assert.ok(lib.some(m => m.original_name === 'Story design: New arrivals'));
+  const lib = (await call(amy, 'GET', `/api/businesses/${org}/media?designs=1`)).json().items as any[]; assert.ok(lib.some(m => m.original_name === 'Story design: New arrivals'));
+  assert.ok(!((await call(amy, 'GET', `/api/businesses/${org}/media`)).json().items as any[]).some(m => m.original_name === 'Story design: New arrivals'), 'Photos keeps only the customer\'s own files, not finished designs');
   const o = (await call(amy, 'GET', `/api/businesses/${org}/designs/options`)).json(); assert.ok(!o.festivals.some((f: any) => f.id === 'custom'), 'it is never listed as a festival'); });

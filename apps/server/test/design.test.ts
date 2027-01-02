@@ -59,7 +59,7 @@ test('DSN-5: greetings are fixed English, and all 16 festivals draw at Post and 
 test('DSN-7: a Post is 1080x1350, a Story 1080x1920, and a Reel is an 8 second 1080x1920 video; the post type decides the size', async () => {
   assert.deepEqual(SIZE_FOR_POST, { image: 'feed', carousel: 'feed', story: 'story', reel: 'reel' });
   const save = async (o: any = {}) => { const r = await call(amy, 'POST', `/api/businesses/${amyOrg}/designs`, spec(o)); assert.equal(r.statusCode, 200, r.body); return r.json(); };
-  const find = async (id: string) => (await call(amy, 'GET', `/api/businesses/${amyOrg}/media`)).json().items.find((x: any) => x.id === id);
+  const find = async (id: string) => (await call(amy, 'GET', `/api/businesses/${amyOrg}/media?designs=1`)).json().items.find((x: any) => x.id === id);
   const post = await save(), pi = await find(post.id); assert.deepEqual([pi.media_type, pi.width, pi.height], ['image', 1080, 1350]); assert.match(pi.original_name, /^Post design: Happy Diwali/); assert.equal((await save()).duplicate, true, 'the same design is not stored twice');
   const story = await find((await save({ format: 'story' })).id); assert.deepEqual([story.media_type, story.width, story.height], ['image', 1080, 1920]); assert.match(story.original_name, /^Story design/);
   const reel = await find((await save({ format: 'reel', festival: 'holi' })).id); assert.deepEqual([reel.media_type, reel.width, reel.height], ['video', 1080, 1920]); assert.ok(reel.duration_ms >= 7500 && reel.duration_ms <= 8500, 'about 8 seconds: ' + reel.duration_ms); assert.match(reel.original_name, /^Reel design: Happy Holi/);

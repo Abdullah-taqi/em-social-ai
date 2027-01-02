@@ -7,7 +7,8 @@
   --ease-out: cubic-bezier(.2, .8, .2, 1);
 }
 @layer base {
-  html { -webkit-tap-highlight-color: transparent; scroll-behavior: smooth; }
+  html { -webkit-tap-highlight-color: transparent; scroll-behavior: smooth; background: #f4f5fa; accent-color: #4f46e5; }
+  @media (min-width: 48rem) { html { overscroll-behavior-y: none; } }
   body { @apply text-ink font-sans antialiased; background: radial-gradient(900px 340px at 80% -120px, #e6e5ff 0, transparent 70%), #f4f5fa; font-feature-settings: "cv11", "ss01"; }
   h1 { @apply font-head text-[1.75rem] font-extrabold tracking-[-0.025em] leading-tight sm:text-[2rem]; } h2 { @apply font-head text-[1.1rem] font-bold tracking-[-0.01em]; }
   ::selection { background: #d9d6ff; }
@@ -22,7 +23,7 @@
   .menu { @apply absolute z-40 mt-2 max-h-80 min-w-64 overflow-auto rounded-2xl border border-line bg-white p-1.5 shadow-lift; animation: pop-in .16s var(--ease-out) both; transform-origin: top left; }
   .menu-item { @apply flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left font-semibold text-ink transition-colors hover:bg-brand-soft; }
   kbd { @apply inline-grid min-w-6 place-items-center rounded-md border border-[#cdd4e0] bg-white px-1.5 py-0.5 font-sans text-xs font-bold text-quiet shadow-[0_1px_0_#cdd4e0]; }
-  .side { transition: grid-template-columns .28s var(--ease-out); }
+  .side { transition: padding-left .28s var(--ease-out); } .sidebar { transition: width .28s var(--ease-out); }
   .side-label { @apply overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-200; max-width: 14rem; }
   @media (min-width: 48rem) { .collapsed .side-label { max-width: 0; opacity: 0; } .collapsed .nav-item { @apply justify-center gap-0 px-0; } .collapsed .nav-item[aria-current=page]::before { left: -.75rem; } }
   .card { @apply rounded-[1.25rem] border border-line bg-white p-5 shadow-card sm:p-6; }

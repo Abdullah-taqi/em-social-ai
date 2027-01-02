@@ -139,6 +139,7 @@ Target: under 10 minutes to set up, first preview within 5 minutes after. Saves 
 | MED-4 | Customer confirms they have rights, including permission from people shown. | Beta |
 | MED-5 | Track last use to avoid repetition. Duplicates are detected. | Beta |
 | MED-6 | Private by default, with temporary links. Storage limit per plan. | Beta |
+| MED-7 | **Photos keeps only the customer's own raw pictures and videos.** Finished designs made by the app are not listed in Photos. They belong to the post they were made for, where they can be downloaded, and can still be attached from the post. **Owner request, 2 January 2027.** | Beta |
 
 ---
 

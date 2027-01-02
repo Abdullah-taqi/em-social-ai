@@ -244,3 +244,5 @@ Checks: typecheck clean, full test run, test:db, check-docs and build are run be
 - New style system in one file (`styles.css`): calmer colours and shadows, gradient main buttons, choice chips, tab switch, dark side panel, floating phone tab bar, hero card on Today, clearer post cards, sign-in with a preview card. Only CSS and small class changes, so no extra download beyond about 1 KB of CSS.
 - React Bits was considered and not added: its animated backgrounds need extra libraries and slow the site.
 - Not done yet: phone check on a real phone, a full pass over Settings and My brand forms, thumbnails on post cards.
+- Photos no longer lists finished designs (MED-7); the post page still lists them for attaching. "Save to Media only" removed from the festival design screen.
+- Side panel is now fixed to the screen edge, so it never shows white when the page is pulled past its top or bottom, and the open/close button is no longer cut off. Photos page redesigned (upload box, storage bar, photo tiles).
