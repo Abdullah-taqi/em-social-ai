@@ -257,3 +257,6 @@ Checks: typecheck clean, full test run, test:db, check-docs and build are run be
 
 ## Sample business button (2 January 2027)
 - The "make a sample business" button on the new-business screen is now shown only to Super Admin (owner decision). Other customers no longer see it. The server route now also refuses anyone who is not an active Super Admin (404), so the limit is the same for everyone.
+
+## Calendar and Settings polish (2 January 2027; UX-18)
+- Calendar: the leftover keyboard-hint chips were removed. Settings: the Posting card now spans the full width and the Plan cards no longer stretch. Checked on desktop and phone width with screenshots.
