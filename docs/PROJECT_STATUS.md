@@ -203,3 +203,11 @@ Checks: typecheck clean, full test run, test:db, check-docs and build are run be
 - My brand now ends with "What your AI has learned" (likes, dislikes, accept or stop a rule, forget one or all). Design screen starts from the look the business liked and marks liked/skipped looks.
 - Checks: typecheck clean, 101 tests pass, db tests pass, docs check OK, build OK. Not yet checked: phone screenshots of the new screens on the live site.
 - Next: autopilot settings (posts per week, days, review deadline) and the setup wizard for brand details; autopilot itself is not built and is shown as coming soon.
+
+## Weekly plan and guided setup (2 January 2027; STR-8, STR-9, WK-15, ONB-11)
+- Migration 0020: `strategy_presets` (the Recommended numbers, editable data) and `weekly_plans` (per business; changed only through `save_weekly_plan`).
+- Settings has "Your weekly plan": Recommended (default), My own numbers and days, and "Let the AI plan" shown as coming soon and refused by the server. One review day and time for the whole week.
+- Guided setup at `/b/:id/setup`: about the business and colour, how posts should sound, weekly plan, Instagram, photos, first post. Today leads into it step by step.
+- Not built: the plan does not run anything yet (no automatic weekly drafting). Instagram connect still returns to Settings rather than back into setup.
+- Owner decision, 2 January 2027 (7:25 pm): finish the complete Instagram flow first. Privacy/data-deletion pages, Meta review preparation, email/alerts, payments and the later items wait until Instagram is done.
+- Checks: typecheck clean, 104 tests pass, db tests pass, docs check OK, build OK.

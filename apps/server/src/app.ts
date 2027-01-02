@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import helmet from '@fastify/helmet'; import rateLimit from '@fastify/rate-limit'; import fastifyStatic from '@fastify/static';
 import { createHash, randomBytes } from 'node:crypto'; import { existsSync, readFileSync } from 'node:fs'; import { join } from 'node:path'; import { fileURLToPath } from 'node:url';
 import { z, ZodError } from 'zod';
-import { designRoutes } from './design.ts'; import { tasteRoutes } from './taste.ts'; import { aiRoutes, providerFromEnv, type AiProvider } from './ai.ts'; import { mediaPublicRoutes, mediaRoutes } from './media.ts'; import { makeAuth, type Session } from './auth.ts'; import type { Config } from './config.ts'; import type { Db } from './db.ts'; import { adminRoutes } from './admin.ts'; import { dbTokenStore, phase0Routes } from './phase0.ts'; import { contentRoutes } from './content.ts'; import { instagramRoutes } from './instagram.ts'; import type { CallbackHandler } from './callbacks.ts';
+import { designRoutes } from './design.ts'; import { tasteRoutes } from './taste.ts'; import { planRoutes } from './plan.ts'; import { aiRoutes, providerFromEnv, type AiProvider } from './ai.ts'; import { mediaPublicRoutes, mediaRoutes } from './media.ts'; import { makeAuth, type Session } from './auth.ts'; import type { Config } from './config.ts'; import type { Db } from './db.ts'; import { adminRoutes } from './admin.ts'; import { dbTokenStore, phase0Routes } from './phase0.ts'; import { contentRoutes } from './content.ts'; import { instagramRoutes } from './instagram.ts'; import type { CallbackHandler } from './callbacks.ts';
 
 declare module 'fastify' { interface FastifyRequest { session: Session } }
 export class Problem extends Error { status: number; code?: string; constructor(status: number, message: string, code?: string) { super(message); this.status = status; this.code = code; } }
@@ -83,7 +83,8 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
         (select count(*)::int from content_items c where c.organization_id = organizations.id and c.status in ('scheduled','publishing')) as scheduled,
         (select count(*)::int from content_items c where c.organization_id = organizations.id and c.status = 'published') as published,
         exists(select 1 from content_feedback f where f.organization_id = organizations.id and f.action = 'approved') as has_approved,
-        exists(select 1 from brand_profiles bp where bp.organization_id = organizations.id and bp.ai_summary is not null) as brand_ready,
+        exists(select 1 from brand_profiles bp where bp.organization_id = organizations.id and (bp.ai_summary is not null or bp.tone is not null)) as brand_ready,
+        exists(select 1 from weekly_plans wp where wp.organization_id = organizations.id) as plan_saved,
         private.plan_summary(organizations.id) as plan from organizations where id = $1`, [o, r.session.userId]);
       if (!b) throw new Problem(404, 'We could not find that, or you do not have access to it.');
       return { ...b, plan: b.plan ?? null };
@@ -126,7 +127,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
       return user(r, async q => { await q('select ensure_profile($1)', [r.session.name ?? null]); return (await q('select accept_invitation($1) id', [hash(token)]))[0]; }); });
     await contentRoutes(s, db, cfg, opts.env ?? process.env, opts.afterPostNow);
     await designRoutes(s, db, opts.env ?? process.env);
-    await tasteRoutes(s, db);
+    await tasteRoutes(s, db); await planRoutes(s, db);
     await aiRoutes(s, db, opts.ai !== undefined ? opts.ai : providerFromEnv(opts.env ?? process.env, opts.fetchImpl), opts.rateLimit ? Math.max(10, opts.rateLimit) : 10);
     await mediaRoutes(s, cfg, db, opts.env ?? process.env);
     await adminRoutes(s, cfg, db, auth, opts.rateLimit);

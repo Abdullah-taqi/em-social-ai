@@ -223,6 +223,20 @@ select public.forget_taste('a0000000-0000-0000-0000-000000000001');
 select t.ok(not exists (select 1 from taste_signals where organization_id = 'a0000000-0000-0000-0000-000000000001'),'Forgetting everything deletes everything');
 reset role; delete from content_items where id in (:'l1',:'l2',:'l3'); delete from media_assets where id::text like 'f1000000-%';
 
+-- Weekly plan (migration 0020)
+set role authenticated; set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
+select public.save_weekly_plan('a0000000-0000-0000-0000-000000000001', 'recommended', 9, 9, 9, '{0}', 0, 18);
+select t.ok((select feed_per_week = 3 and reels_per_week = 2 and stories_per_week = 5 and publish_days = '{1,2,3,5,6}' from weekly_plans where organization_id = 'a0000000-0000-0000-0000-000000000001'),'Recommended uses the stored preset, not typed numbers');
+select public.save_weekly_plan('a0000000-0000-0000-0000-000000000001', 'custom', 2, 1, 3, '{6,2,2}', 6, 9);
+select t.ok((select strategy = 'custom' and feed_per_week = 2 and publish_days = '{2,6}' and review_weekday = 6 and review_hour = 9 from weekly_plans where organization_id = 'a0000000-0000-0000-0000-000000000001'),'My own keeps the customer numbers, days sorted and without repeats');
+select t.throws($$select public.save_weekly_plan('a0000000-0000-0000-0000-000000000001', 'custom', 20, 0, 0, '{1}', 0, 18)$$,'Too many posts a week is refused');
+select t.throws($$select public.save_weekly_plan('a0000000-0000-0000-0000-000000000001', 'ai', 1, 1, 1, '{1}', 0, 18)$$,'The AI plan cannot be chosen yet');
+select t.throws($$insert into weekly_plans(organization_id, feed_per_week, reels_per_week, stories_per_week, publish_days) values ('a0000000-0000-0000-0000-000000000001',1,1,1,'{1}')$$,'Customers cannot write a plan directly');
+set request.jwt.claim.sub='00000000-0000-0000-0000-000000000002';
+select t.ok(not exists (select 1 from weekly_plans where organization_id = 'a0000000-0000-0000-0000-000000000001'),'Another agency cannot read this plan');
+select t.throws($$select public.save_weekly_plan('a0000000-0000-0000-0000-000000000001', 'custom', 1, 1, 1, '{1}', 0, 18)$$,'Another agency cannot change this plan');
+reset role;
+
 -- set-up for the parallel test in run.sh
 delete from spend_budgets; delete from usage_ledger; update usage_allowances set used=0,reserved=0,limit_qty=5;
 \echo

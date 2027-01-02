@@ -4,7 +4,7 @@ import { Icon, Loading, Tag, useApi } from './ui.tsx'; import { w } from './word
 export function Home({ id }: { id: string }) {
   const { data: b, error, reload } = useApi(`/businesses/${id}`), t = w.today; if (!b) return <Loading error={error} retry={reload} />;
   const held = b.status !== 'active', paused = b.publishing_paused || b.workspace_paused;
-  const steps = [{ ok: !!b.description, to: `/b/${id}/business` }, { ok: !!b.brand_ready, to: `/b/${id}/business` }, { ok: b.connected > 0, to: `/b/${id}/settings` }, { ok: b.photos > 0, to: `/b/${id}/media` }, { ok: !!b.has_approved, to: `/b/${id}/content/new` }];
+  const steps = [!!b.description, !!b.brand_ready, !!b.plan_saved, b.connected > 0, b.photos > 0, !!b.has_approved].map((ok, i) => ({ ok, to: `/b/${id}/setup?step=${i + 1}` }));
   const next = steps.findIndex(s => !s.ok), done = steps.length - steps.filter(s => !s.ok).length;
   let card: { title: string; line: string; to?: string; button?: string; tone: 'brand' | 'warn' | 'good' };
   if (held) card = { title: t.held, line: b.status_reason ?? '', tone: 'warn' };

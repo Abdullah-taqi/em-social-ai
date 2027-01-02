@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'; import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { api, auth } from './api.ts'; import { day, Field, Icon, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts'; import { Brand } from './Brand.tsx'; import { Learned } from './Learned.tsx';
+import { api, auth } from './api.ts'; import { day, Field, Icon, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts'; import { Brand } from './Brand.tsx'; import { Learned } from './Learned.tsx'; import { WeeklyPlan } from './WeeklyPlan.tsx';
 type P = { id: string; refresh: () => void };
 export function Business({ id, refresh }: P) {
   const { data: b, error, reload } = useApi(`/businesses/${id}`), a = useAction(), [saved, setSaved] = useState(false), t = w.business; if (!b) return <Loading error={error} retry={reload} />;
@@ -40,6 +40,7 @@ export function Settings({ id, refresh }: P) {
   const { data: b, error, reload } = useApi(`/businesses/${id}`), a = useAction(), t = w.settings; if (!b) return <Loading error={error} retry={reload} />;
   const locked = b.publishing_paused_by_owner && !b.is_owner;
   return <><h1>{t.title}</h1><div className="grid max-w-4xl gap-5 md:grid-cols-2"><section className="card grid content-start gap-3"><h2>{t.posting}</h2><p>{locked ? t.byAgency : b.workspace_paused ? w.home.pausedAll : b.publishing_paused ? w.home.pausedLine : t.on}</p><Problem error={a.error} />{!locked && <button className="btn justify-self-start" disabled={a.busy} onClick={() => a.run(() => api(`/businesses/${id}/pause`, 'POST', { paused: !b.publishing_paused })).then(() => { reload(); refresh(); })}>{b.publishing_paused ? t.resume : t.pause}</button>}</section>
+    {b.is_owner && <div className="md:col-span-2"><WeeklyPlan id={id} /></div>}
     <Instagram id={id} can={!locked} />
     {b.plan && <section className="card"><h2>{t.plan}</h2><p className="mt-2">{b.plan.name}</p><p className="text-quiet">{w.admin.billing.states[b.plan.status] ?? b.plan.status}, {w.admin.billing.until} {day(b.plan.expires_at)}</p></section>}
     {b.is_owner && <PlanAsk id={id} />}
@@ -52,7 +53,7 @@ export function All({ workspace, refresh }: { workspace: any; refresh: () => voi
     <div className="grid gap-5 md:grid-cols-2">{data.map(b => <article key={b.id} className="card grid gap-3"><h2 className="break-words">{b.name}</h2><div className="flex flex-wrap gap-2">{b.status !== 'active' && <Tag tone="bad">{t.hold}</Tag>}{b.publishing_paused && <Tag tone="warn">{t.paused}</Tag>}<Tag tone={b.reconnect ? 'bad' : b.connected ? 'good' : 'plain'}>{b.reconnect ? t.reconnect : b.connected ? t.connected : t.notConnected}</Tag></div><p>{b.waiting} {t.waiting}, {b.scheduled} {t.scheduled}{b.attention > 0 && `, ${b.attention} ${t.attention}`}</p><p className="text-quiet">{b.plan?.name}{b.plan && b.plan.status !== 'active' && `, ${(w.admin.billing.states[b.plan.status] ?? '').toLowerCase()}`}</p><button className="btn justify-self-start" onClick={() => go(`/b/${b.id}/home`)}>{t.open}</button></article>)}</div></>;
 }
 
-function Instagram({ id, can }: { id: string; can: boolean }) {
+export function Instagram({ id, can }: { id: string; can: boolean }) {
   const { data, error, reload } = useApi(`/businesses/${id}/instagram`), a = useAction(), [ask, setAsk] = useState(''), [sp, setSp] = useSearchParams(), t = w.ig, res = sp.get('instagram') as keyof typeof t.result | null;
   const go = () => a.run(async () => { window.location.href = (await api(`/businesses/${id}/instagram/connect`, 'POST')).url; });
   return <section className="card grid content-start gap-3 md:col-span-2"><h2>{t.title}</h2>
@@ -83,7 +84,7 @@ export function Alerts({ id }: { id: string }) {
 }
 
 /** One saved colour per business. Festival designs follow it (DSN-6). An empty value means none. */
-function ThemeColour({ initial }: { initial: string }) {
+export function ThemeColour({ initial }: { initial: string }) {
   const [v, setV] = useState(initial), t = w.business;
   return <div><span className="font-medium">{t.themeColour}</span><p className="text-quiet">{t.themeHint}</p><input type="hidden" name="theme_colour" value={v} />
     <div className="mt-2 flex flex-wrap items-center gap-3"><input type="color" aria-label={t.themePick} value={v || '#8b5a2b'} onChange={e => setV(e.target.value)} className="h-11 w-16 cursor-pointer rounded border border-line" /><span className="text-quiet">{v ? v.toUpperCase() : t.themeNone}</span>{v && <button type="button" className="btn" onClick={() => setV('')}>{t.themeNone}</button>}</div></div>;

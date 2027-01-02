@@ -105,6 +105,7 @@ Target: under 10 minutes to set up, first preview within 5 minutes after. Saves 
 | ONB-6 | **Brand:** logo, colours, fonts, style, tone, caption style, languages, words to use and avoid, topics to avoid, examples liked, guidelines. All optional; the AI proposes defaults from the logo and photos. | Beta |
 | ONB-7 | **Photos:** upload some now or later. | Beta |
 | ONB-8 | **Goals:** enquiries, awareness, relevant followers, website visits, promote products, sales, local customers, wholesale leads, credibility, seasonal campaigns. Goals drive content types, calls to action and the numbers shown. | Beta |
+| ONB-11 | **Guided first-time setup.** A new business is led one step at a time, each with one button and the option to skip and come back: about the business, brand look and colour, tone and what you like and dislike, weekly plan (STR-8), connect Instagram, add photos, make and approve the first post. Setup can be left and resumed; Today (UX-15) shows the next step. **Owner decision, 2 January 2027.** | Beta |
 | ONB-9 | **First plan:** show "Here's what I understood", let the customer correct it, suggest audiences, strategy and several sample posts, then confirm posting frequency and mode. | Beta |
 | ONB-10 | Regulated industries (health, finance, legal, alcohol, tobacco, gambling and similar) are flagged and always need human approval. | Beta |
 
@@ -152,6 +153,8 @@ Target: under 10 minutes to set up, first preview within 5 minutes after. Saves 
 | STR-5 | Sensible defaults for frequency, formats, categories, times, style, caption length, keywords and calls to action. Advanced settings are hidden until wanted. | Beta |
 | STR-6 | **Repurposing:** one set of photos or a clip can become a post, Reel, carousel and Stories, each with a different purpose and layout. | Beta |
 | STR-7 | A campaign (such as Diwali or a new range) can be requested in chat or settings and takes priority for the chosen dates. | Beta |
+| STR-8 | **Weekly plan, set up once, changeable any time.** Each business chooses how its week of posts is planned: **Recommended** (the default, the numbers in STR-9), **My own** (the customer sets how many posts, Reels and Stories, and on which days), or **Let the AI plan** (shown as "coming soon" until the AI planner exists, and never selectable before then). Changing it affects only weeks not yet planned. **Owner decision, 2 January 2027.** | Beta |
+| STR-9 | The Recommended numbers are stored as an editable setting, not in code (STR-4), and shown as "common Instagram guidance", never as Instagram's official rule: Instagram has published no required posting frequency, and nothing promises growth. Starting values: 3 feed posts, 2 Reels and 5 Stories a week on five days. | Beta |
 
 ### The weekly cycle
 
@@ -170,6 +173,7 @@ Target: under 10 minutes to set up, first preview within 5 minutes after. Saves 
 | WK-11 | Only the rejected part is redone. A caption change never remakes the picture. Text, layout and colour changes use templates, not paid AI. | Beta |
 | WK-12 | If the deadline passes, send one reminder. Unapproved posts whose time passes are offered new times. | Beta |
 | WK-13 | Collects results and feeds them into the next cycle. The cost of every weekly cycle is recorded. | Beta |
+| WK-15 | **One review a week for the whole week.** The customer reviews and approves the entire week's posts in a single sitting, on a review day they choose (default Sunday, 6 pm, for the week ahead). No daily approvals. **Owner decision, 2 January 2027.** | Beta |
 | WK-14 | When other platforms arrive, one weekly plan produces a version for each, approved separately or together. | Later |
 
 ---

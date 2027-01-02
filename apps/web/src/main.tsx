@@ -47,11 +47,12 @@ function App() {
     {bid && <header className="sticky top-0 z-10 hidden items-center justify-between gap-4 border-b border-line bg-white/90 px-10 py-3 backdrop-blur md:flex"><p className="min-w-0 break-words font-head text-lg font-bold leading-snug">{(cur ?? base)?.name}</p><span className="flex items-center gap-3"><Bell to={`/b/${bid}/alerts`} /><NavLink className="btn btn-main shrink-0" to={`/b/${bid}/content/new`}><Icon name="plus" className="size-5" />{w.nav.newPost}</NavLink></span></header>}
     <main className="page-in flex-1 mx-auto grid w-full max-w-[1280px] content-start gap-6 px-4 pt-5 pb-6 md:px-10 md:py-9" key={pathname}><Suspense fallback={<Loading />}>
       {area === 'new' ? <CreateBusiness done={open} /> : area === 'all' ? <All workspace={me.workspace} refresh={load} /> : area === 'admin' ? <Admin me={me} refresh={load} /> : page === 'content' ? <Content id={cur!.id} sub={sub} /> : page === 'calendar' ? <Navigate to={`/b/${cur!.id}/content/calendar`} replace /> : page === 'media' ? <Media id={cur!.id} />
-        : page === 'business' ? <Business {...p} id={cur!.id} /> : page === 'settings' ? <Settings {...p} id={cur!.id} /> : page === 'alerts' ? <Alerts id={cur!.id} /> : page === 'more' ? <More id={cur!.id} me={me} showAll={showAll} /> : <Home id={cur!.id} />}</Suspense></main>
+        : page === 'business' ? <Business {...p} id={cur!.id} /> : page === 'setup' ? <Setup id={cur!.id} /> : page === 'settings' ? <Settings {...p} id={cur!.id} /> : page === 'alerts' ? <Alerts id={cur!.id} /> : page === 'more' ? <More id={cur!.id} me={me} showAll={showAll} /> : <Home id={cur!.id} />}</Suspense></main>
     <footer className="border-t border-line px-4 py-4 pb-24 text-sm text-quiet md:px-10 md:pb-4">© 2026 EM Social AI · {w.content.footer}</footer></div>
     {bid && pathname !== `/b/${bid}/content/new` && <NavLink to={`/b/${bid}/content/new`} aria-label={w.nav.newPost} className="btn btn-main fixed right-4 bottom-20 z-20 size-14 rounded-full p-0 shadow-lg md:hidden"><Icon name="plus" className="size-6" /></NavLink>}
     {bid && <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">{tabs.map(([k, label]) => <NavItem key={k} k={k} tab to={`/b/${bid}/${k}`} id={bid} label={label} />)}</nav>}</div>;
 }
+const Setup = lazy(() => import('./Setup.tsx').then(m => ({ default: m.Setup })));
 const All = lazy(() => chunks.pages().then(m => ({ default: m.All })));
 const root = createRoot(document.getElementById('root')!);
 const show = () => root.render(<StrictMode><BrowserRouter><App /></BrowserRouter></StrictMode>);
