@@ -218,3 +218,8 @@ Checks: typecheck clean, full test run, test:db, check-docs and build are run be
 - It cannot connect a real Instagram account, never publishes (tested with a due post), and shows no results numbers.
 - Checks: typecheck clean, 107 tests pass, db tests pass, docs check OK, build OK. Not checked on the live site or a phone yet.
 - Still next: weekly drafting from the plan and the one-review-a-week screen.
+
+## Designs gallery and preview waiting state (2 January 2027; DSN-9)
+- Posts now has three tabs: Posts, Calendar, Designs. Designs shows all 16 festival designs with the business's own photo and colour, soonest first; tapping one opens the design screen with it chosen.
+- While a design preview is being made the screen shows a spinner on the picture, a message, and a labelled button ("Preparing your preview…") instead of a silently disabled button.
+- Checks: typecheck clean, tests pass, docs check OK, build OK. Not yet checked on a phone or the live site.
