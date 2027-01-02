@@ -13,6 +13,7 @@ test('UX-17: one click makes a marked sample business with posts in every state,
   const r = await call(amy, 'POST', '/api/sample'); assert.equal(r.statusCode, 200); const o = r.json().id as string;
   const b = (await call(amy, 'GET', `/api/businesses/${o}`)).json(); assert.equal(b.is_demo, true); assert.equal(b.name, 'Sample Brass Studio'); assert.equal(b.published, 14); assert.equal(b.scheduled, 4); assert.equal(b.waiting, 3); assert.equal(b.photos, 8); assert.equal(b.plan_saved, true); assert.equal(b.connected, 1);
   const all = (await call(amy, 'GET', `/api/businesses/${o}/content?filter=all`)).json(); const st = (s: string) => all.filter((c: any) => c.status === s).length; assert.ok(st('published') >= 14 && st('rejected') === 2 && st('needs_review') === 1 && st('draft') === 1);
+  assert.ok(all.filter((c: any) => c.thumb).length >= 10 && all.filter((c: any) => c.thumb).every((c: any) => c.thumb.media_type === 'image' && /^\/m\//.test(c.thumb.url)), 'the post list carries the first picture of each post');
   const taste = (await call(amy, 'GET', `/api/businesses/${o}/taste`)).json().items; assert.ok(taste.length > 0, 'the approvals and skips taught something');
   assert.equal((await call(amy, 'POST', '/api/sample')).statusCode, 409, 'only one sample business at a time');
   const me = (await call(amy, 'GET', '/api/me')).json(); assert.equal(me.businesses.filter((x: any) => x.is_demo).length, 1);

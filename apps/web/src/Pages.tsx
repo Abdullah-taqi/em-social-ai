@@ -6,10 +6,14 @@ export function Business({ id, refresh }: P) {
   const zones = [...new Set([b.timezone, 'Asia/Kolkata', ...Intl.supportedValuesOf('timeZone')])];
   const submit = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget), v: any = Object.fromEntries(f); v.objectives = f.getAll('objectives'); setSaved(false); a.run(() => api(`/businesses/${id}`, 'PATCH', v)).then(ok => { if (ok) { setSaved(true); refresh(); } }); };
   return <><div><h1>{t.title}</h1></div><form className="card grid gap-5 p-5 sm:p-7" onSubmit={submit} onChange={() => setSaved(false)}>
+    <div className="-mb-2 border-t border-line pt-5 first:border-0 first:pt-0"><h2>{t.secBasics}</h2><p className="text-quiet">{t.secBasicsLine}</p></div>
     <div className="grid gap-5 md:grid-cols-2"><Field label={t.name} name="name" defaultValue={b.name} required maxLength={120} /><Field label={t.website} name="website" type="url" placeholder="https://" defaultValue={b.website ?? ''} bad={a.bad('website')} /></div>
     <Field label={t.tagline} hint={t.taglineHint} name="tagline" maxLength={70} defaultValue={b.tagline ?? ''} />
+    <div className="-mb-2 border-t border-line pt-5 first:border-0 first:pt-0"><h2>{t.secLook}</h2><p className="text-quiet">{t.secLookLine}</p></div>
     <ThemeColour initial={b.theme_colours?.length ? b.theme_colours : b.theme_colour ? [b.theme_colour] : []} />
+    <div className="-mb-2 border-t border-line pt-5 first:border-0 first:pt-0"><h2>{t.secReach}</h2><p className="text-quiet">{t.secReachLine}</p></div>
     <div className="grid gap-5 md:grid-cols-2"><Field label={w.kit.phone} hint={w.kit.contactHint} name="contact_phone" type="tel" maxLength={20} defaultValue={b.contact_phone ?? ''} bad={a.bad('contact_phone')} /><Field label={w.kit.email} name="contact_email" type="email" maxLength={120} defaultValue={b.contact_email ?? ''} bad={a.bad('contact_email')} /></div>
+    <div className="-mb-2 border-t border-line pt-5 first:border-0 first:pt-0"><h2>{t.secAbout}</h2><p className="text-quiet">{t.secAboutLine}</p></div>
     <Field label={t.products} name="products_summary" defaultValue={b.products_summary} required maxLength={500} />
     <Field label={t.description}>{i => <textarea id={i} name="description" rows={5} maxLength={2000} defaultValue={b.description ?? ''} />}</Field>
     <div className="grid gap-5 md:grid-cols-3"><Field label={t.region} name="region" defaultValue={b.region} required /><Field label={t.country} name="country" defaultValue={b.country} required />

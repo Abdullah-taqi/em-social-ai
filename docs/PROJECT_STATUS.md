@@ -246,3 +246,5 @@ Checks: typecheck clean, full test run, test:db, check-docs and build are run be
 - Not done yet: phone check on a real phone, a full pass over Settings and My brand forms, thumbnails on post cards.
 - Photos no longer lists finished designs (MED-7); the post page still lists them for attaching. "Save to Media only" removed from the festival design screen.
 - Side panel is now fixed to the screen edge, so it never shows white when the page is pulled past its top or bottom, and the open/close button is no longer cut off. Photos page redesigned (upload box, storage bar, photo tiles).
+- Inside-page redesign step 2 (UX-18): post page has a large picture preview with Download beside the words and the action buttons; the post list shows each post's first picture (new `thumb` field on the list, temporary link, images only); My brand form is split into four headed sections.
+- Still to do: Calendar, Setup and Settings inner polish; check on a real phone.

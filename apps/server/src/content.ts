@@ -26,7 +26,10 @@ export async function contentRoutes(s: FastifyInstance, db: Db, cfg: Config, env
 
   s.get('/api/businesses/:id/content', async r => { const { id } = z.object({ id: uid }).parse(r.params), { filter } = z.object({ filter: z.enum(['waiting', 'all']).default('waiting') }).parse(r.query);
     return user(r, async q => { const rows = await q(`${SELECT} where c.organization_id = $1 ${filter === 'waiting' ? `and c.status = 'pending_approval'` : ''} order by coalesce(c.scheduled_at, c.created_at), c.created_at limit 200`, [id]);
-      if (!rows.length && !(await q('select 1 from organizations where id = $1', [id])).length) throw gone(); return rows; }); });   // the existence check only runs when nothing came back
+      if (!rows.length && !(await q('select 1 from organizations where id = $1', [id])).length) throw gone();
+      const pics = rows.length ? await q(`select distinct on (ca.content_item_id) ca.content_item_id cid, m.id, m.media_type from content_assets ca join media_assets m on m.id = ca.asset_id join content_items c on c.id = ca.content_item_id and ca.version = c.current_version where c.organization_id = $1 and ca.role = 'source' and m.media_type = 'image' order by ca.content_item_id, ca.position`, [id]) : [],   // first picture of each post, for the list
+        by = new Map(pics.map(p => [p.cid, { id: p.id, media_type: p.media_type, url: mediaLink(key, '', p.id, 900) }]));
+      return rows.map(r => ({ ...r, thumb: by.get(r.id) ?? null })); }); });   // the existence check only runs when nothing came back
   // Week or month grid: first day (business-local) and number of days
   s.get('/api/businesses/:id/calendar', async r => { const { id } = z.object({ id: uid }).parse(r.params), p = z.object({ start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), days: z.coerce.number().int().min(1).max(42) }).parse(r.query);
     return user(r, async q => { const rows = await q(`${SELECT} where c.organization_id = $1 and c.status <> 'rejected' and c.scheduled_at >= ${LOCAL('$2::date', '$1')} and c.scheduled_at < ${LOCAL(`$2::date + $3::int`, '$1')} order by c.scheduled_at`, [id, p.start, p.days]);
