@@ -342,6 +342,7 @@ Target: under 10 minutes to set up, first preview within 5 minutes after. Saves 
 | UX-15 | **Today** shows one clear next step at the top. While setup is unfinished it is the next setup step with one button; after that it is the posts waiting for the owner's OK; otherwise it offers to make a post. Below it: Festival post, Write a post, Add photos, the festivals coming up and the autopilot note. | Beta |
 | UX-16 | **New post** opens with two big choices, Festival post and Write a post. A photo, a festival design or a shortcut from Today goes straight to writing. | Beta |
 | UX-17 | **Sample business.** One click makes a clearly marked business with about a month of made-up activity (published, scheduled, waiting, rejected and draft posts, pictures, a weekly plan, learned likes) so the owner can see the screens in use. It shows a banner on every screen, has no real Instagram account and cannot connect one, can never publish (refused in the database), shows no results or numbers, and can be deleted. **Owner decision, 2 January 2027.** | Beta |
+| UX-18 | **Look and feel.** One consistent professional style across the whole web app: a dark side panel on wide screens and a floating tab bar on phones, a clear hero card on Today, tidy tabs and choice chips, calmer shadows, smooth short transitions that respect the reduced-motion setting, and no extra animation libraries so pages stay fast. The light CSS and the font files are the only added weight. **Owner request, 2 January 2027.** | Beta |
 
 **Targets, not promises:** setup under 10 minutes; first preview within 5 minutes; weekly approval under 2 minutes; routine tasks within three clicks; 90% of beta users finish the core flow without help. Tested with non-technical owners. A repeated support question means the screen changes.
 
@@ -496,7 +497,7 @@ The beta is accepted when all of these are demonstrated. Test methods are in `TE
 | 15 AI cost | COST-1 to COST-8 |
 | 16 Instagram | IG-1 to IG-10 |
 | 17 Analytics | ANA-1 to ANA-3, ANA-6 |
-| 18 UI | UX-1, UX-2, UX-5, UX-6, UX-13 |
+| 18 UI | UX-1, UX-2, UX-5, UX-6, UX-13, UX-18 |
 | 19 Tech stack | `ARCHITECTURE.md`; D22 to D24 |
 | 20 Database | `DATABASE_SCHEMA.md`; PLT-1 |
 | 21 Security | SEC-1 to SEC-8, IG-6 |

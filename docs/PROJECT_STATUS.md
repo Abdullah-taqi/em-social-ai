@@ -239,3 +239,8 @@ Checks: typecheck clean, full test run, test:db, check-docs and build are run be
 - Contact line near the bottom border now sits on a small patch so the frame line does not cut through it.
 - Not checked: real AI call (no key yet), phone layout, live site.
 - Suggest a post now shows the same large live preview as the festival design screen (sticky on wide screens, first on phones), with colour and look choices and the waiting spinner; the button waits until the preview is ready (DSN-12, DSN-9).
+
+## Look and feel redesign, step 1 (2 January 2027; UX-18)
+- New style system in one file (`styles.css`): calmer colours and shadows, gradient main buttons, choice chips, tab switch, dark side panel, floating phone tab bar, hero card on Today, clearer post cards, sign-in with a preview card. Only CSS and small class changes, so no extra download beyond about 1 KB of CSS.
+- React Bits was considered and not added: its animated backgrounds need extra libraries and slow the site.
+- Not done yet: phone check on a real phone, a full pass over Settings and My brand forms, thumbnails on post cards.

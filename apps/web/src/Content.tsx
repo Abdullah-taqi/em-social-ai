@@ -6,10 +6,10 @@ const fmt = (iso: string | null, tz: string) => iso ? new Intl.DateTimeFormat('e
 const local = (iso: string | null, tz: string) => { if (!iso) return ''; const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(iso)).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; };
 export const dayKey = (iso: string, tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(iso));
 const Status = ({ s }: { s: string }) => <Tag tone={TONE[s] ?? 'plain'}>{w.status[s] ?? s}</Tag>;
-export const Card = ({ c, tz, to, extra }: { c: any; tz: string; to: string; extra?: React.ReactNode }) => <article className="card grid gap-2">
-  <div className="flex flex-wrap items-center gap-2"><Status s={c.status} /><span className="text-quiet">{w.kind[c.format]}</span><span className="text-quiet">{fmt(c.scheduled_at, tz)}</span></div>
-  <p className="line-clamp-3 break-words">{c.hook || c.caption ? <><b>{c.hook}</b>{c.hook && c.caption ? ' ' : ''}{c.caption}</> : <span className="text-quiet">{w.content.noText}</span>}</p>
-  <div className="flex flex-wrap items-center gap-3">{extra}<Link className="btn" to={to}>{w.content.review}</Link></div></article>;
+export const Card = ({ c, tz, to, extra }: { c: any; tz: string; to: string; extra?: React.ReactNode }) => <article className="card card-link grid content-start gap-3 p-5">
+  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5"><Status s={c.status} /><span className="rounded-md bg-[#eef0f6] px-2 py-0.5 text-sm font-semibold text-quiet">{w.kind[c.format]}</span><span className="text-sm text-quiet">{fmt(c.scheduled_at, tz)}</span></div>
+  <div className="grid gap-1">{c.hook || c.caption ? <>{c.hook && <h3 className="line-clamp-2 font-head text-[1.05rem] leading-snug font-bold break-words">{c.hook}</h3>}{c.caption && <p className="line-clamp-2 break-words text-quiet">{c.caption}</p>}</> : <p className="text-quiet">{w.content.noText}</p>}</div>
+  <div className="mt-1 flex flex-wrap items-center gap-3 border-t border-line pt-3">{extra}<Link className="btn" to={to}>{w.content.review}</Link></div></article>;
 const useTz = (id: string) => { const { data } = useApi(`/businesses/${id}`); return data?.timezone as string | undefined; };
 
 export function Content({ id, sub }: { id: string; sub?: string }) {
@@ -23,7 +23,7 @@ function Tabs({ id, on }: { id: string; on: 'list' | 'calendar' | 'designs' }) {
 function NewPost({ id }: { id: string }) {
   const [p] = useSearchParams(), t = w.newPost; if (p.get('write') || p.get('photo') || p.get('kind')) return <Write id={id} />;
   return <><Link className="link" to={`/b/${id}/home`}>← {w.nav.home}</Link><div><h1>{t.title}</h1><p className="mt-1 text-quiet">{t.line}</p></div>
-    <div className="grid max-w-3xl gap-4 md:grid-cols-3">{[{ to: `/b/${id}/content/suggest`, icon: 'star', h: t.suggest, p: t.suggestLine }, { to: `/b/${id}/content/design`, icon: 'star', h: t.festival, p: t.festivalLine }, { to: `/b/${id}/content/new?write=1`, icon: 'content', h: t.write, p: t.writeLine }].map(x => <Link key={x.h} to={x.to} className="card card-link grid content-start gap-2 p-6"><span className="grid size-11 place-items-center rounded-xl bg-brand-soft text-brand"><Icon name={x.icon} className="size-6" /></span><h2>{x.h}</h2><p className="text-quiet">{x.p}</p></Link>)}</div><p className="text-quiet">{t.later}</p></>;
+    <div className="grid max-w-3xl gap-4 md:grid-cols-3">{[{ to: `/b/${id}/content/suggest`, icon: 'spark', h: t.suggest, p: t.suggestLine }, { to: `/b/${id}/content/design`, icon: 'star', h: t.festival, p: t.festivalLine }, { to: `/b/${id}/content/new?write=1`, icon: 'content', h: t.write, p: t.writeLine }].map(x => <Link key={x.h} to={x.to} className="card card-link grid content-start gap-2 p-6"><span className="grid size-11 place-items-center rounded-xl bg-brand-soft text-brand"><Icon name={x.icon} className="size-6" /></span><h2>{x.h}</h2><p className="text-quiet">{x.p}</p></Link>)}</div><p className="text-quiet">{t.later}</p></>;
 }
 function List({ id }: { id: string }) {
   const [filter, setFilter] = useState<'waiting' | 'all'>('waiting'), [picked, setPicked] = useState<string[]>([]), [note, setNote] = useState(''), a = useAction(), tz = useTz(id);

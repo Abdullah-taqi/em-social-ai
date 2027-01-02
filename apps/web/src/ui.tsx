@@ -18,7 +18,7 @@ export function Field({ label, hint, bad, children, ...p }: { label: string; hin
   return <div className="space-y-1.5"><label htmlFor={id} className="block font-semibold">{label}</label>{children ? children(id) : <input id={id} aria-invalid={bad || undefined} aria-describedby={hint ? id + 'h' : undefined} className={bad ? 'border-bad!' : ''} {...p} />}{hint && <p id={id + 'h'} className="text-sm text-quiet">{hint}</p>}</div>;
 }
 const tones = { good: 'bg-good-soft text-good', warn: 'bg-warn-soft text-warn', bad: 'bg-bad-soft text-bad', plain: 'bg-[#edf0f5] text-ink' };
-export const Tag = ({ tone = 'plain', children }: { tone?: keyof typeof tones; children: ReactNode }) => <span className={`inline-block rounded-full px-2.5 py-0.5 text-sm font-semibold ${tones[tone]}`}>{children}</span>;
+export const Tag = ({ tone = 'plain', children }: { tone?: keyof typeof tones; children: ReactNode }) => <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-sm font-semibold ${tones[tone]}`}><i aria-hidden className="size-1.5 rounded-full bg-current opacity-70" />{children}</span>;
 /** Runs one action at a time and keeps its error for display. */
 export function useAction() {
   const [busy, setBusy] = useState(false), [error, setError] = useState<{ message: string; fields?: string[]; code?: string }>();
@@ -30,6 +30,7 @@ export const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { day:
 
 // ---------- Icons and logo ----------
 const ICONS: Record<string, string> = {
+  spark: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
   star: 'M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.400 9.300l6-.7z',
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', content: 'M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M9 13h6M9 17h6',
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', media: 'M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 3-3L20 16', business: 'M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0M10 20v-5h4v5',

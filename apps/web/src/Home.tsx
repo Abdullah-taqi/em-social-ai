@@ -11,9 +11,9 @@ export function Home({ id }: { id: string }) {
   else if (next >= 0 && !b.waiting) card = { title: t.setupTitle(done + 1, steps.length), line: t.stepNames[next], to: steps[next].to, button: t.stepButtons[next], tone: 'brand' };
   else if (b.waiting > 0) card = { title: `${b.waiting} ${b.waiting === 1 ? t.waitingOne : t.waitingMany}`, line: paused ? t.pausedLine : t.waitingLine, to: `/b/${id}/content`, button: t.lookAt, tone: 'brand' };
   else card = { title: t.clear, line: t.clearLine, to: `/b/${id}/content/new`, button: w.nav.newPost, tone: 'good' };
-  const tone = { brand: 'bg-brand text-white', warn: 'bg-warn-soft text-warn', good: 'bg-good-soft text-good' }[card.tone];
+  const tone = { brand: 'hero', warn: 'bg-warn-soft text-warn', good: 'bg-good-soft text-good' }[card.tone];
   return <>
-    <section className={'rise relative overflow-hidden rounded-3xl p-6 shadow-lift sm:p-9 ' + tone}>
+    <section className={'rise relative overflow-hidden rounded-[1.75rem] border p-6 sm:p-10 ' + (card.tone === 'brand' ? 'border-transparent ' : 'border-line ') + tone}>
       <div className="relative grid gap-3"><p className="text-sm font-semibold opacity-80">{next >= 0 && !b.waiting ? t.next : `${t.hello}, ${b.name}`}</p><h1 className="max-w-2xl text-balance" style={{ color: 'inherit' }}>{card.title}</h1>{card.line && <p className="max-w-xl opacity-90">{card.line}</p>}
         {card.to && <Link className="btn mt-2 justify-self-start border-0 text-brand hover:bg-white" to={card.to}>{card.button}<Icon name="arrow" className="size-4" /></Link>}</div></section>
     {next >= 0 && <section className="card rise grid max-w-3xl gap-3"><div className="flex items-center justify-between gap-2"><h2>{t.steps}</h2><span className="text-sm font-semibold text-quiet">{done} / {steps.length}</span></div>
