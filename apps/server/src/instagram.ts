@@ -70,7 +70,7 @@ export async function instagramRoutes(app: FastifyInstance, cfg: Config, db: Db,
         return { available: instagramReady(env), accounts }; }); });
     s.post('/api/businesses/:id/instagram/connect', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async r => { const { id } = z.object({ id: z.uuid() }).parse(r.params);
       if (!ig || !ring) throw new Problem(503, 'Connecting Instagram is not switched on yet. Please try again later.');
-      await user(r, async q => { const [o] = await q(`select status from organizations where id = $1`, [id]); if (!o) throw gone(); if (o.status !== 'active') throw new Problem(403, 'This business is on hold, so it cannot connect Instagram right now.'); });
+      await user(r, async q => { const [o] = await q(`select status, is_demo from organizations where id = $1`, [id]); if (!o) throw gone(); if (o.is_demo) throw new Problem(403, 'This is a sample business, so it cannot connect a real Instagram account. Create your own business to connect Instagram.'); if (o.status !== 'active') throw new Problem(403, 'This business is on hold, so it cannot connect Instagram right now.'); });
       const state = randomBytes(24).toString('base64url');
       await db.asService(async x => { await x('delete from private.connect_attempts where expires_at < now()'); await x(`insert into private.connect_attempts(state_hash, organization_id, user_id, expires_at) values ($1, $2, $3, now() + interval '10 minutes')`, [hash(state), id, r.session.userId]); });
       return { url: ig.loginUrl(state) }; });

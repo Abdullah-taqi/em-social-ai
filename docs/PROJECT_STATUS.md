@@ -211,3 +211,10 @@ Checks: typecheck clean, full test run, test:db, check-docs and build are run be
 - Not built: the plan does not run anything yet (no automatic weekly drafting). Instagram connect still returns to Settings rather than back into setup.
 - Owner decision, 2 January 2027 (7:25 pm): finish the complete Instagram flow first. Privacy/data-deletion pages, Meta review preparation, email/alerts, payments and the later items wait until Instagram is done.
 - Checks: typecheck clean, 104 tests pass, db tests pass, docs check OK, build OK.
+
+## Sample business (2 January 2027; UX-17)
+- Migration 0021: `organizations.is_demo`, publishing refused for sample businesses (in `can_publish` and a trigger), `create_sample_business`, `seed_sample_business`, `delete_sample_business`.
+- One click ("Look at a sample business first" on the Add business screen) makes "Sample Brass Studio": 14 published, 4 scheduled, 3 waiting, 1 missed-time, 2 skipped and 1 draft post, 8 made-up pictures, a weekly plan, and likes/dislikes learned from the sample approvals. A banner on every screen says it is sample data and offers Delete.
+- It cannot connect a real Instagram account, never publishes (tested with a due post), and shows no results numbers.
+- Checks: typecheck clean, 107 tests pass, db tests pass, docs check OK, build OK. Not checked on the live site or a phone yet.
+- Still next: weekly drafting from the plan and the one-review-a-week screen.

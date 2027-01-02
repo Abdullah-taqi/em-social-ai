@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import helmet from '@fastify/helmet'; import rateLimit from '@fastify/rate-limit'; import fastifyStatic from '@fastify/static';
 import { createHash, randomBytes } from 'node:crypto'; import { existsSync, readFileSync } from 'node:fs'; import { join } from 'node:path'; import { fileURLToPath } from 'node:url';
 import { z, ZodError } from 'zod';
-import { designRoutes } from './design.ts'; import { tasteRoutes } from './taste.ts'; import { planRoutes } from './plan.ts'; import { aiRoutes, providerFromEnv, type AiProvider } from './ai.ts'; import { mediaPublicRoutes, mediaRoutes } from './media.ts'; import { makeAuth, type Session } from './auth.ts'; import type { Config } from './config.ts'; import type { Db } from './db.ts'; import { adminRoutes } from './admin.ts'; import { dbTokenStore, phase0Routes } from './phase0.ts'; import { contentRoutes } from './content.ts'; import { instagramRoutes } from './instagram.ts'; import type { CallbackHandler } from './callbacks.ts';
+import { designRoutes } from './design.ts'; import { tasteRoutes } from './taste.ts'; import { planRoutes } from './plan.ts'; import { sampleRoutes } from './sample.ts'; import { aiRoutes, providerFromEnv, type AiProvider } from './ai.ts'; import { mediaPublicRoutes, mediaRoutes } from './media.ts'; import { makeAuth, type Session } from './auth.ts'; import type { Config } from './config.ts'; import type { Db } from './db.ts'; import { adminRoutes } from './admin.ts'; import { dbTokenStore, phase0Routes } from './phase0.ts'; import { contentRoutes } from './content.ts'; import { instagramRoutes } from './instagram.ts'; import type { CallbackHandler } from './callbacks.ts';
 
 declare module 'fastify' { interface FastifyRequest { session: Session } }
 export class Problem extends Error { status: number; code?: string; constructor(status: number, message: string, code?: string) { super(message); this.status = status; this.code = code; } }
@@ -54,7 +54,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
       const [mine, a] = await Promise.all([
         user(r, async q => {
           const sql = (first: boolean) => `select ${first ? `ensure_profile($2)` : `(select status from profiles where id = $1)`} as status, (select to_jsonb(p) from (select id, full_name from profiles where id = $1) p) as profile,
-            (select coalesce(jsonb_agg(to_jsonb(b) - 'created_at' order by b.created_at), '[]'::jsonb) from (select o.id, o.name, o.status, o.publishing_paused, o.workspace_id, o.created_at,
+            (select coalesce(jsonb_agg(to_jsonb(b) - 'created_at' order by b.created_at), '[]'::jsonb) from (select o.id, o.name, o.status, o.publishing_paused, o.workspace_id, o.created_at, o.is_demo,
                exists(select 1 from workspace_members m where m.workspace_id = o.workspace_id and m.user_id = $1) as is_owner from organizations o) b) as businesses,
             (select to_jsonb(w) from (select id, name, status, publishing_paused from workspaces limit 1) w) as workspace`;
           let [m] = await q(sql(true), [r.session.userId, r.session.name ?? null]);
@@ -64,7 +64,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
       return { profile: mine.profile, businesses: mine.businesses, workspace: mine.workspace ?? null, isAdmin: a.length > 0, adminReady: a.length > 0 && (!twoStepOn || r.session.twoStep) };
     });
     s.post('/api/businesses', async r => { const b = business.parse(r.body); return user(r, async q => (await q('select create_business($1,$2,$3,$4,$5,$6) id', [b.name, b.products, b.region, b.country, b.goal, b.timezone]))[0]); });
-    s.get('/api/businesses', async r => user(r, q => q(`select o.id, o.name, o.status, o.publishing_paused, private.plan_summary(o.id) as plan,
+    s.get('/api/businesses', async r => user(r, q => q(`select o.id, o.name, o.is_demo, o.status, o.publishing_paused, private.plan_summary(o.id) as plan,
         (select count(*)::int from social_accounts a where a.organization_id = o.id and a.status = 'connected') as connected,
         (select count(*)::int from social_accounts a where a.organization_id = o.id and a.status = 'needs_reconnect') as reconnect,
         (select count(*)::int from content_items c where c.organization_id = o.id and c.status = 'pending_approval') as waiting,
@@ -74,7 +74,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
       from organizations o join workspace_members m on m.workspace_id = o.workspace_id and m.user_id = $1
       order by o.created_at`, [r.session.userId])));
     s.get('/api/businesses/:id', async r => { const { id: o } = id.parse(r.params); return user(r, async q => {
-      const [b] = await q(`select id, name, tagline, theme_colour, products_summary, description, website, region, country, objectives, timezone, status, status_reason, publishing_paused, publishing_paused_by_owner,
+      const [b] = await q(`select id, name, is_demo, tagline, theme_colour, products_summary, description, website, region, country, objectives, timezone, status, status_reason, publishing_paused, publishing_paused_by_owner,
         exists(select 1 from workspace_members m where m.workspace_id = organizations.workspace_id and m.user_id = $2) as is_owner,
         (select publishing_paused from workspaces w where w.id = organizations.workspace_id) as workspace_paused,
         (select count(*)::int from social_accounts a where a.organization_id = organizations.id and a.status = 'connected') as connected,
@@ -127,7 +127,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
       return user(r, async q => { await q('select ensure_profile($1)', [r.session.name ?? null]); return (await q('select accept_invitation($1) id', [hash(token)]))[0]; }); });
     await contentRoutes(s, db, cfg, opts.env ?? process.env, opts.afterPostNow);
     await designRoutes(s, db, opts.env ?? process.env);
-    await tasteRoutes(s, db); await planRoutes(s, db);
+    await tasteRoutes(s, db); await planRoutes(s, db); await sampleRoutes(s, db);
     await aiRoutes(s, db, opts.ai !== undefined ? opts.ai : providerFromEnv(opts.env ?? process.env, opts.fetchImpl), opts.rateLimit ? Math.max(10, opts.rateLimit) : 10);
     await mediaRoutes(s, cfg, db, opts.env ?? process.env);
     await adminRoutes(s, cfg, db, auth, opts.rateLimit);

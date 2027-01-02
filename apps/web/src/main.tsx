@@ -1,7 +1,7 @@
 import { lazy, StrictMode, Suspense, useCallback, useEffect, useState } from 'react'; import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import '@fontsource-variable/inter/wght.css'; import '@fontsource-variable/plus-jakarta-sans/wght.css'; import './styles.css';
-import { api, auth, getToken, init, onAuth, prefetch, recovering, savedMe, saveMe } from './api.ts'; import { AdminInvite, CreateBusiness, Frame, Invite, NewPassword, SignIn } from './Account.tsx'; import { Home } from './Home.tsx'; import { Icon, Loading, Logo, Mark } from './ui.tsx'; import { initial, Switcher } from './Shell.tsx'; import { w } from './words.ts';
+import { api, auth, getToken, init, onAuth, prefetch, recovering, savedMe, saveMe } from './api.ts'; import { AdminInvite, CreateBusiness, Frame, Invite, NewPassword, SignIn } from './Account.tsx'; import { Home } from './Home.tsx'; import { Icon, Loading, Logo, Mark, useAction } from './ui.tsx'; import { initial, Switcher } from './Shell.tsx'; import { w } from './words.ts';
 // Each screen is its own small download, fetched in the background right after sign-in so moving around never waits.
 const chunks = { content: () => import('./Content.tsx'), calendar: () => import('./Calendar.tsx'), media: () => import('./Media.tsx'), pages: () => import('./Pages.tsx'), admin: () => import('./Admin.tsx') };
 const Content = lazy(() => chunks.content().then(m => ({ default: m.Content }))), Calendar = lazy(() => chunks.calendar().then(m => ({ default: m.Calendar }))), Media = lazy(() => chunks.media().then(m => ({ default: m.Media })));
@@ -45,6 +45,7 @@ function App() {
     <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-white/90 px-4 py-2.5 backdrop-blur md:hidden"><NavLink to={bid ? `/b/${bid}/home` : '/'} aria-label={w.nav.home} className="flex shrink-0 items-center gap-2"><Mark className="size-8" /><span className="hidden font-head text-[0.95rem] leading-none font-extrabold tracking-tight min-[480px]:inline">EM Social <span className="text-violet">AI</span></span></NavLink><div className="ml-auto flex w-[78%] max-w-[20rem] min-w-0 items-center gap-2">{bid && <Bell to={`/b/${bid}/alerts`} />}<div className="min-w-0 flex-1">{switcher(false, 'right')}</div></div></header>
     <div className="flex min-h-dvh min-w-0 flex-col">
     {bid && <header className="sticky top-0 z-10 hidden items-center justify-between gap-4 border-b border-line bg-white/90 px-10 py-3 backdrop-blur md:flex"><p className="min-w-0 break-words font-head text-lg font-bold leading-snug">{(cur ?? base)?.name}</p><span className="flex items-center gap-3"><Bell to={`/b/${bid}/alerts`} /><NavLink className="btn btn-main shrink-0" to={`/b/${bid}/content/new`}><Icon name="plus" className="size-5" />{w.nav.newPost}</NavLink></span></header>}
+    {cur?.is_demo && <SampleBanner id={cur.id} done={async () => { await load(); go('/'); }} />}
     <main className="page-in flex-1 mx-auto grid w-full max-w-[1280px] content-start gap-6 px-4 pt-5 pb-6 md:px-10 md:py-9" key={pathname}><Suspense fallback={<Loading />}>
       {area === 'new' ? <CreateBusiness done={open} /> : area === 'all' ? <All workspace={me.workspace} refresh={load} /> : area === 'admin' ? <Admin me={me} refresh={load} /> : page === 'content' ? <Content id={cur!.id} sub={sub} /> : page === 'calendar' ? <Navigate to={`/b/${cur!.id}/content/calendar`} replace /> : page === 'media' ? <Media id={cur!.id} />
         : page === 'business' ? <Business {...p} id={cur!.id} /> : page === 'setup' ? <Setup id={cur!.id} /> : page === 'settings' ? <Settings {...p} id={cur!.id} /> : page === 'alerts' ? <Alerts id={cur!.id} /> : page === 'more' ? <More id={cur!.id} me={me} showAll={showAll} /> : <Home id={cur!.id} />}</Suspense></main>
@@ -53,6 +54,11 @@ function App() {
     {bid && <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">{tabs.map(([k, label]) => <NavItem key={k} k={k} tab to={`/b/${bid}/${k}`} id={bid} label={label} />)}</nav>}</div>;
 }
 const Setup = lazy(() => import('./Setup.tsx').then(m => ({ default: m.Setup })));
+function SampleBanner({ id, done }: { id: string; done: () => void }) {
+  const a = useAction(), [ask, setAsk] = useState(false), t = w.sample;
+  return <div role="status" className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-warn-soft px-4 py-3 font-semibold text-warn md:px-10"><span>{t.banner}</span>
+    {ask ? <span className="flex flex-wrap items-center gap-2"><span>{t.sure}</span><button className="btn btn-bad" disabled={a.busy} onClick={() => a.run(async () => { await api(`/businesses/${id}/sample/delete`, 'POST'); done(); })}>{t.yes}</button><button className="btn" onClick={() => setAsk(false)}>{t.no}</button></span> : <button className="btn" onClick={() => setAsk(true)}>{t.del}</button>}</div>;
+}
 const All = lazy(() => chunks.pages().then(m => ({ default: m.All })));
 const root = createRoot(document.getElementById('root')!);
 const show = () => root.render(<StrictMode><BrowserRouter><App /></BrowserRouter></StrictMode>);

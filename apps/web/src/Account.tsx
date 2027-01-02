@@ -29,7 +29,8 @@ export function CreateBusiness({ done }: { done: (id: string) => void }) {
     <Field label={t.name} name="name" required maxLength={120} bad={a.bad('name')} /><Field label={t.products} hint={t.productsEg} name="products" required maxLength={500} bad={a.bad('products')} />
     <div className="grid gap-5 sm:grid-cols-2"><Field label={t.region} name="region" required maxLength={120} /><Field label={t.country} name="country" required maxLength={80} defaultValue="India" /></div>
     <Field label={t.goal}>{id => <select id={id} name="goal" required defaultValue="enquiries">{Object.entries(w.goals).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}</Field>
-    <Problem error={a.error} /><button className="btn btn-main" disabled={a.busy}>{t.go}</button></form></div>;
+    <Problem error={a.error} /><button className="btn btn-main" disabled={a.busy}>{t.go}</button></form>
+    <div className="card mt-6 grid gap-2"><h2>{w.sample.try}</h2><p className="text-quiet">{w.sample.tryLine}</p><button className="btn justify-self-start" disabled={a.busy} onClick={() => a.run(async () => done((await api('/sample', 'POST')).id))}>{a.busy ? w.sample.making : w.sample.try}</button></div></div>;
 }
 /** Opened from a Super Admin invitation link. Works only for the invited email, once (ADM-11, ADM-12). */
 export function AdminInvite({ signedIn, done }: { signedIn: boolean; done: () => void }) {
