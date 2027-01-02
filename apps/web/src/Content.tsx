@@ -84,6 +84,18 @@ const Words = ({ c }: { c?: any }) => { const t = w.post; return <>
   <Field label={t.caption}>{i => <textarea id={i} name="caption" rows={7} maxLength={2200} defaultValue={c?.caption ?? ''} />}</Field>
   <Field label={t.cta}>{i => <input id={i} name="cta" maxLength={200} defaultValue={c?.cta ?? ''} />}</Field>
   <Field label={t.hashtags} hint={t.hashtagsHint}>{i => <input id={i} name="hashtags" maxLength={1000} defaultValue={(c?.hashtags ?? []).map((h: string) => '#' + h).join(' ')} />}</Field></>; };
+function AiBox({ id }: { id: string }) {
+  const t = w.ai, a = useAction(), { data: st, reload } = useApi(`/businesses/${id}/ai/status`), [idea, setIdea] = useState(''), [req, setReq] = useState(() => crypto.randomUUID()), [done, setDone] = useState(false);
+  if (!st) return null;
+  const go = (e: React.MouseEvent<HTMLButtonElement>) => { const form = e.currentTarget.closest('form')!, get = (n: string) => form.elements.namedItem(n) as HTMLInputElement;
+    setDone(false); a.run(async () => { const r = await api(`/businesses/${id}/ai/write`, 'POST', { idea, format: get('format').value, request: req });
+      get('hook').value = r.hook; get('caption').value = r.caption; get('cta').value = r.cta; get('hashtags').value = r.hashtags.split(' ').filter(Boolean).map((h: string) => '#' + h).join(' '); setReq(crypto.randomUUID()); setDone(true); }).then(() => reload()); };
+  return <section className="grid gap-3 rounded-xl bg-brand-soft p-4"><h2>{t.title}</h2>
+    {!st.ready ? <p>{t.notReady}</p> : !st.enabled ? <p>{t.off}</p> : <><p>{t.line}</p>
+      <Field label={t.idea} hint={t.ideaHint}>{i => <textarea id={i} rows={3} maxLength={1000} value={idea} onChange={e => setIdea(e.target.value)} />}</Field>
+      <div className="flex flex-wrap items-center gap-3"><button type="button" className="btn btn-main" disabled={a.busy || idea.trim().length < 3} onClick={go}>{a.busy ? t.busy : t.go}</button><span className="text-quiet">{t.left(st.used, st.limit)}</span></div>
+      {done && <p className="rounded-lg bg-white px-3 py-2">{t.done}</p>}<Problem error={a.error} /></>}</section>;
+}
 function Write({ id }: { id: string }) {
   const a = useAction(), go = useNavigate(), t = w.post;
   const submit = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>, how = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value'), send = how === 'send' || how === 'approve';
@@ -91,6 +103,6 @@ function Write({ id }: { id: string }) {
   return <><Link className="link" to={`/b/${id}/content`}>← {t.back}</Link><h1>{t.newTitle}</h1><p className="max-w-xl text-quiet">{t.newLine}</p>
     <form className="card grid max-w-2xl gap-4" onSubmit={submit}>
       <Field label={t.kind}>{i => <select id={i} name="format">{Object.entries(w.kind).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}</Field>
-      <Words /><Field label={t.when} hint={t.yourTime}>{i => <input id={i} name="when" type="datetime-local" />}</Field><Problem error={a.error} />
+      <AiBox id={id} /><Words /><Field label={t.when} hint={t.yourTime}>{i => <input id={i} name="when" type="datetime-local" />}</Field><Problem error={a.error} />
       <div className="flex flex-wrap gap-3"><button className="btn btn-main" name="submit" value="approve" disabled={a.busy}>{w.content.approveSend}</button><button className="btn" name="submit" value="send" disabled={a.busy}>{t.send}</button><button className="btn" name="submit" value="draft" disabled={a.busy}>{t.draft}</button></div></form></>;
 }

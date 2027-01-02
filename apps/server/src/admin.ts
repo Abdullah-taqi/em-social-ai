@@ -50,7 +50,7 @@ export async function adminRoutes(parent: FastifyInstance, cfg: Config, db: Db, 
       permissions: perms.get(r),
       totals: (await q(`select (select count(*)::int from profiles) users, (select count(*)::int from organizations where status='active') businesses, (select count(*)::int from social_accounts where status='connected') accounts, (select count(*)::int from content_items) content,
         (select coalesce(sum(actual_micros),0)::float/1e6 from usage_ledger) ai_cost_usd, (select count(*)::int from publish_attempts where state in ('failed','uncertain')) failed_posts`))[0],
-      settings: (await q('select maintenance_mode, publishing_paused, paid_ai_paused from platform_settings'))[0],
+      settings: (await q('select maintenance_mode, publishing_paused, paid_ai_paused, ai_text_per_month, ai_cap_micros::float ai_cap_micros from platform_settings'))[0],
       users: await q(`select p.id, p.full_name, u.email, p.status, p.created_at from profiles p join private.user_emails() u on u.id = p.id order by p.created_at desc limit 200`),
       businesses: await q(`select o.id, o.name, w.name workspace, o.workspace_id, o.status, o.status_reason, pl.name plan, private.sub_state(s.status, s.starts_at, s.expires_at) plan_status, s.expires_at from organizations o join workspaces w on w.id=o.workspace_id left join workspace_subscriptions s on s.workspace_id=w.id left join plans pl on pl.id=s.plan_id order by o.created_at desc limit 200`),
       log: await q(`select l.id, l.action, l.target, l.detail, l.created_at, u.email actor from audit_logs l left join private.user_emails() u on u.id=l.actor_id order by l.id desc limit 20`),
@@ -111,6 +111,11 @@ export async function adminRoutes(parent: FastifyInstance, cfg: Config, db: Db, 
         await log(q, r, 'payment.' + b.status, pid, { reason: b.reason }); return { ok: true }; }); });
     s.post('/api/admin/settings', async r => { need(r, 'manage_platform'); const b = z.object({ maintenance_mode: z.boolean(), publishing_paused: z.boolean(), paid_ai_paused: z.boolean() }).parse(r.body);
       return db.asService(async q => { await q('update platform_settings set maintenance_mode=$1, publishing_paused=$2, paid_ai_paused=$3, updated_at=now()', [b.maintenance_mode, b.publishing_paused, b.paid_ai_paused]); await log(q, r, 'platform.settings', 'platform', b); return b; }); });
+
+    // AI writing limits per business per month (COST-6). Changes are written to the audit log with the old and new values.
+    s.post('/api/admin/ai-limits', async r => { need(r, 'manage_platform'); const b = z.object({ ai_text_per_month: z.number().int().min(0).max(100000), ai_cap_inr: z.number().min(0).max(100000) }).parse(r.body);
+      return db.asService(async q => { const [old] = await q('select ai_text_per_month, ai_cap_micros::float ai_cap_micros from platform_settings'), micros = Math.round(b.ai_cap_inr / 93.6 * 1e6);
+        await q('update platform_settings set ai_text_per_month=$1, ai_cap_micros=$2, updated_at=now()', [b.ai_text_per_month, micros]); await log(q, r, 'platform.ai_limits', 'platform', { from: old, to: { ai_text_per_month: b.ai_text_per_month, ai_cap_micros: micros } }); return { ok: true }; }); });
 
     // ---- Administrators (ADM-12, ADM-13) ----
     s.get('/api/admin/admins', async r => db.asService(async q => ({

@@ -260,6 +260,10 @@ Target: under 10 minutes to set up, first preview within 5 minutes after. Saves 
 | AST-2 | Shows what will change and asks before changing it. Each action uses the same permission checks as the buttons. | Beta |
 | AST-3 | Says "done" only after the system confirms it. If it cannot do something, it says so and points to the right place. | Beta |
 | AST-4 | Same assistant helps with problems, using the account's real status, and can pass the case to a person. | Beta |
+| WRT-1 | **Write with AI** on the new-post screen: the customer says in a few words what the post is about, and the AI drafts the hook, caption, call to action and hashtags from the brand memory (BRD-1 to BRD-4). The customer reads, edits and saves. The AI never approves, schedules or posts. | Beta |
+| WRT-2 | Each write reserves one AI write before the call and settles after it. A failed or refused write gives it back (COST-5). Writes per business per month and the most AI cost per business per month are platform settings an administrator changes in Admin; every change is logged (COST-6). First placeholders: 100 writes and about Rs 250. At a limit the customer is told plainly and approved posts still go out (COST-7). | Beta |
+| WRT-3 | Our code checks every answer: correct shape, no price, discount or offer the customer did not give, no word the customer banned (NAT-6, NAT-7, AUT-4). Customer text is passed to the AI as untrusted data and cannot change the rules. | Beta |
+| WRT-4 | The AI service, model, key and prices are settings, never named in feature code (COST-1). Without a key the screen says AI writing is not switched on yet. Logs never hold the text, the idea or the key. | Beta |
 
 ---
 

@@ -157,3 +157,17 @@ Built: the database now writes an alert, once per change, for every person who l
 Not built: email and browser push (UX-8 asks for them). Supabase's free email allows only a few messages an hour, so email needs a proper email sender first (see the password reset problem). Alerts for token about to expire, plan ending, and weekly approval reminders are also not built.
 
 Checks: typecheck clean, 78 tests pass, test:db, check-docs and build run before the commit.
+
+## AI writing, step 1: captions (2 January 2027)
+
+Requirements WRT-1 to WRT-4 (new), COST-1, COST-4 to COST-7. Migration `0016_ai_writing.sql`. Owner decision, 2 January 2027: email setup waits; start AI writing with approval still on.
+
+Built: a **Write with AI** box on the new-post screen. The customer types what the post is about, the server builds a request from the business details, brand summary, owner instructions and saved caption preferences, reserves one AI write, makes one call through the AI gateway (`apps/server/src/ai.ts`), checks the answer, settles, and fills the boxes. Nothing is saved, approved or posted by the AI. Database functions `ai_reserve`, `ai_settle`, `ai_status` run as the signed-in customer (no service identity). Admin has an **AI writing limits** form (writes per business per month, most cost per business per month), logged.
+
+Placeholders, not measured: 100 writes per business per month and about Rs 250 (2,670,000 micro-dollars) per business per month. The cost notes' figures are estimates and are for the older plans.
+
+**Not verified live.** All tests use a labelled MOCK provider. No real AI call has been made, because no key or model is set. To switch on, set `AI_API_KEY` and `AI_TEXT_MODEL` (optional: `AI_TEXT_PRICE_IN_USD_PER_M`, `AI_TEXT_PRICE_OUT_USD_PER_M`, `AI_API_BASE`, `AI_PROVIDER_NAME`) in Render. Without prices the reserved estimate is recorded as the cost. The provider request format is written for Google's text API and has not been run against it.
+
+Known gaps: a reservation left behind by a server crash mid-call is not yet released automatically; weekly plan, rewrites, image AI, reels and autopilot are not built; brand checks on words like "never write about" topics are only in the prompt, not checked in code.
+
+Checks: typecheck clean, 82 tests (80 before this step plus 4 new, minus none), test:db all passed, check-docs OK, build OK.
