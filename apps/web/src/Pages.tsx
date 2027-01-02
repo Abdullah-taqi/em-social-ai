@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'; import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { api, auth } from './api.ts'; import { day, Field, Icon, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts'; import { Brand } from './Brand.tsx';
+import { api, auth } from './api.ts'; import { day, Field, Icon, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts'; import { Brand } from './Brand.tsx'; import { Learned } from './Learned.tsx';
 type P = { id: string; refresh: () => void };
 export function Business({ id, refresh }: P) {
   const { data: b, error, reload } = useApi(`/businesses/${id}`), a = useAction(), [saved, setSaved] = useState(false), t = w.business; if (!b) return <Loading error={error} retry={reload} />;
@@ -16,6 +16,7 @@ export function Business({ id, refresh }: P) {
     <fieldset><legend className="mb-1 font-semibold">{t.goals}</legend><div className="grid sm:grid-cols-2 xl:grid-cols-3">{Object.entries(w.goals).map(([k, v]) => <label key={k} className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5 accent-brand" name="objectives" value={k} defaultChecked={b.objectives.includes(k)} />{v}</label>)}</div></fieldset>
     <Problem error={a.error} /><div className="flex items-center gap-4"><button className="btn btn-main" disabled={a.busy}>{t.save}</button>{saved && <span role="status" className="font-semibold text-good">{t.saved}</span>}</div></form>
     <Brand id={id} />
+    <Learned id={id} />
     {b.is_owner && <Access id={id} />}</>;
 }
 function Access({ id }: { id: string }) {

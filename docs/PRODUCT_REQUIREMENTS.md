@@ -317,7 +317,7 @@ Target: under 10 minutes to set up, first preview within 5 minutes after. Saves 
 
 | ID | Requirement | Stage |
 |---|---|---|
-| UX-1 | Navigation: Home, Content, Calendar, My Business, Settings (D1). | Beta |
+| UX-1 | Navigation: Today, Posts, Photos, My brand, Settings (D1). **Owner decision, 2 January 2027:** the app is for people who are not technical. The old names (Home, Content, Calendar, Media, My Business) are replaced by these; the Calendar is a tab inside Posts. All features are kept. | Beta |
 | UX-2 | Home answers: what needs me, what is next, is automation working, how am I doing, what does the AI suggest, how much allowance is left. The first item is always the most important action, with a button. | Beta |
 | UX-3 | Plain language. "Connect Instagram", "Reconnect your account", "Please try again shortly", "Create my posts", "About my business". No technical terms. | Beta |
 | UX-4 | Errors say what happened, whether the customer must act, and how to fix it. | Beta |
@@ -330,6 +330,9 @@ Target: under 10 minutes to set up, first preview within 5 minutes after. Saves 
 | UX-11 | Human support request with the relevant details attached. | Beta |
 | UX-12 | Self-service plan, usage, invoices and account management. | Launch |
 | UX-13 | Clear loading, empty and success states. Restrained design with no decorative clutter. | Beta |
+| UX-14 | **Autopilot first.** The app is set up once (brand details, colour, tone, likes and dislikes, Instagram, photos) and then runs by itself. The owner only checks and approves. Manual actions (write a post, add a photo, change a time) always stay available. Autopilot is shown as "coming soon" until it exists; the app never says it is on when it is not. | Beta |
+| UX-15 | **Today** shows one clear next step at the top. While setup is unfinished it is the next setup step with one button; after that it is the posts waiting for the owner's OK; otherwise it offers to make a post. Below it: Festival post, Write a post, Add photos, the festivals coming up and the autopilot note. | Beta |
+| UX-16 | **New post** opens with two big choices, Festival post and Write a post. A photo, a festival design or a shortcut from Today goes straight to writing. | Beta |
 
 **Targets, not promises:** setup under 10 minutes; first preview within 5 minutes; weekly approval under 2 minutes; routine tasks within three clicks; 90% of beta users finish the core flow without help. Tested with non-technical owners. A repeated support question means the screen changes.
 

@@ -194,3 +194,12 @@ Checks: typecheck clean, full test run, test:db, check-docs and build are run be
 - **LRN-1 to LRN-5, BRD-9, BRD-10 (owner decision recorded in the PRD).** Migration 0019: the database learns from every approval and rejection by itself (post type, caption length, festival, look, layout). A design reason counts against look and layout only; timing, product and wrong-fact reasons count against nothing. Designs start on the liked look and skip a disliked layout straight away. After two dislikes (never liked) or three likes (never disliked) the customer may accept a permanent rule. Customers cannot write learning directly. Isolation tested in the database tests and the API tests. The AI writing prompt receives a short summary inside its data block.
 - **Not built yet:** the "What your AI has learned" screen (the server side is finished and tested), and learning from edits, captions' wording and results.
 - Tested with made-up data only. No real AI call and no Instagram post was made.
+
+## Easier-to-use redesign, step 1 (2 January 2027; UX-1, UX-14, UX-15, UX-16, BRD-9, LRN-4)
+- Owner asked for an app a non-technical person can use, running on autopilot with manual options kept.
+- New menu: Today, Posts, Photos, My brand, Settings. Calendar is now a tab inside Posts (old /calendar link redirects).
+- Today shows one next step: setup step, posts waiting, or make a post. Big buttons for Festival post, Write a post, Add photos. Festivals coming up and an honest "Autopilot: coming soon" note.
+- New post opens with two choices (Festival post / Write a post).
+- My brand now ends with "What your AI has learned" (likes, dislikes, accept or stop a rule, forget one or all). Design screen starts from the look the business liked and marks liked/skipped looks.
+- Checks: typecheck clean, 101 tests pass, db tests pass, docs check OK, build OK. Not yet checked: phone screenshots of the new screens on the live site.
+- Next: autopilot settings (posts per week, days, review deadline) and the setup wizard for brand details; autopilot itself is not built and is shown as coming soon.

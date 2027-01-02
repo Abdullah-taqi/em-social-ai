@@ -1,28 +1,29 @@
 import { Link } from 'react-router-dom';
-import { Icon, Loading, Tag, useApi } from './ui.tsx'; import { w } from './words.ts';
-type Step = { label: string; ok: boolean; to?: string };
+import { Icon, Loading, Tag, useApi } from './ui.tsx'; import { w } from './words.ts'; import { Upcoming } from './Festivals.tsx';
+/** Today (UX-9): one clear thing to do next. While setting up, a guided step with one button. After that, what needs the owner, and a few big ways to make something. */
 export function Home({ id }: { id: string }) {
-  const { data: b, error, reload } = useApi(`/businesses/${id}`), t = w.home; if (!b) return <Loading error={error} retry={reload} />;
-  const held = b.status !== 'active', paused = b.publishing_paused || b.workspace_paused, waiting = b.waiting > 0 && !paused;
-  const steps: Step[] = [{ label: w.create.go.replace('Create my', 'Create your'), ok: true }, { label: t.details, ok: !!b.description, to: `/b/${id}/business` }, { label: 'Tell your AI how your posts should sound', ok: !!b.brand_ready, to: `/b/${id}/business` }, { label: 'Connect Instagram', ok: b.connected > 0, to: `/b/${id}/settings` },
-    { label: 'Add photos and videos', ok: b.photos > 0, to: `/b/${id}/media` }, { label: 'Approve your first week', ok: !!b.has_approved, to: `/b/${id}/content` }];
-  const done = steps.filter(s => s.ok).length, finished = done === steps.length;
-  const head = held ? t.held : b.workspace_paused ? t.pausedAll : paused ? t.paused : waiting ? `${b.waiting} ${b.waiting === 1 ? t.waitingOne : t.waitingMany}` : !b.description ? t.details : `${b.name} ${t.ready}`;
-  const line = held ? b.status_reason : paused ? t.pausedLine : waiting ? t.waitingLine : !b.description ? t.detailsLine : t.connectLine;
-  const cta = held ? null : paused ? { to: b.workspace_paused ? '/all' : `/b/${id}/settings`, label: w.settings.resume } : waiting ? { to: `/b/${id}/content`, label: t.reviewPosts } : { to: `/b/${id}/${b.description ? 'content/new' : 'business'}`, label: b.description ? t.write : w.business.title };
-  const stats = [{ k: t.waiting, v: b.waiting, icon: 'content', to: `/b/${id}/content`, hot: b.waiting > 0 }, { k: t.scheduled, v: b.scheduled, icon: 'clock', to: `/b/${id}/calendar` }, { k: t.posted, v: b.published, icon: 'send', to: `/b/${id}/content` }, { k: t.files, v: b.photos, icon: 'media', to: `/b/${id}/media` }];
+  const { data: b, error, reload } = useApi(`/businesses/${id}`), t = w.today; if (!b) return <Loading error={error} retry={reload} />;
+  const held = b.status !== 'active', paused = b.publishing_paused || b.workspace_paused;
+  const steps = [{ ok: !!b.description, to: `/b/${id}/business` }, { ok: !!b.brand_ready, to: `/b/${id}/business` }, { ok: b.connected > 0, to: `/b/${id}/settings` }, { ok: b.photos > 0, to: `/b/${id}/media` }, { ok: !!b.has_approved, to: `/b/${id}/content/new` }];
+  const next = steps.findIndex(s => !s.ok), done = steps.length - steps.filter(s => !s.ok).length;
+  let card: { title: string; line: string; to?: string; button?: string; tone: 'brand' | 'warn' | 'good' };
+  if (held) card = { title: t.held, line: b.status_reason ?? '', tone: 'warn' };
+  else if (next >= 0 && !b.waiting) card = { title: t.setupTitle(done + 1, steps.length), line: t.stepNames[next], to: steps[next].to, button: t.stepButtons[next], tone: 'brand' };
+  else if (b.waiting > 0) card = { title: `${b.waiting} ${b.waiting === 1 ? t.waitingOne : t.waitingMany}`, line: paused ? t.pausedLine : t.waitingLine, to: `/b/${id}/content`, button: t.lookAt, tone: 'brand' };
+  else card = { title: t.clear, line: t.clearLine, to: `/b/${id}/content/new`, button: w.nav.newPost, tone: 'good' };
+  const tone = { brand: 'bg-brand text-white', warn: 'bg-warn-soft text-warn', good: 'bg-good-soft text-good' }[card.tone];
   return <>
-    <section className="rise relative overflow-hidden rounded-3xl bg-brand p-6 text-white shadow-lift sm:p-9">
-      <span aria-hidden className="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-white/10" /><span aria-hidden className="pointer-events-none absolute -bottom-20 right-24 size-40 rounded-full bg-violet/40" />
-      <div className="relative grid gap-3"><p className="text-sm font-semibold text-white/80">{t.hello}</p><h1 className="max-w-2xl text-balance text-white">{head}</h1><p className="max-w-xl text-white/90">{line}</p>
-        {cta && <Link className="btn mt-2 justify-self-start border-0 text-brand hover:bg-white" to={cta.to}>{cta.label}<Icon name="arrow" className="size-4" /></Link>}</div></section>
-    <section aria-label={t.stats} className="grid grid-cols-2 gap-3 lg:grid-cols-4">{stats.map((x, i) => <Link key={x.k} to={x.to} style={{ '--i': i + 1 } as any} className="card card-link rise grid gap-3 p-4"><span className={'grid size-9 place-items-center rounded-xl ' + (x.hot ? 'bg-brand text-white' : 'bg-brand-soft text-brand')}><Icon name={x.icon} className="size-5" /></span>
-      <span><span className="block font-head text-3xl font-extrabold leading-none">{x.v ?? 0}</span><span className="mt-1 block text-sm font-semibold text-quiet">{x.k}</span></span></Link>)}</section>
-    <section className="card rise grid max-w-3xl gap-4" style={{ '--i': 5 } as any}>
-      <div className="flex flex-wrap items-center justify-between gap-2"><h2>{finished ? t.allDone : t.steps}</h2><span className="text-sm font-semibold text-quiet">{done} / {steps.length} {t.progress}</span></div>
+    <section className={'rise relative overflow-hidden rounded-3xl p-6 shadow-lift sm:p-9 ' + tone}>
+      <div className="relative grid gap-3"><p className="text-sm font-semibold opacity-80">{next >= 0 && !b.waiting ? t.next : `${t.hello}, ${b.name}`}</p><h1 className="max-w-2xl text-balance" style={{ color: 'inherit' }}>{card.title}</h1>{card.line && <p className="max-w-xl opacity-90">{card.line}</p>}
+        {card.to && <Link className="btn mt-2 justify-self-start border-0 text-brand hover:bg-white" to={card.to}>{card.button}<Icon name="arrow" className="size-4" /></Link>}</div></section>
+    {next >= 0 && <section className="card rise grid max-w-3xl gap-3"><div className="flex items-center justify-between gap-2"><h2>{t.steps}</h2><span className="text-sm font-semibold text-quiet">{done} / {steps.length}</span></div>
       <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={done}><i style={{ width: `${(done / steps.length) * 100}%` }} /></div>
-      <ol className="divide-y divide-line">{steps.map((s, i) => { const inner = <><span className={'grid size-7 shrink-0 place-items-center rounded-full text-sm font-bold ' + (s.ok ? 'bg-good text-white' : 'border-2 border-[#cdd4e0] text-quiet')}>{s.ok ? <Icon name="check" className="size-4" /> : i + 1}</span>
-          <span className={'min-w-0 flex-1 ' + (s.ok ? 'text-quiet' : 'font-semibold')}>{s.label}</span>{s.ok ? <Tag tone="good">{t.done}</Tag> : s.to ? <Icon name="chevron" className="size-5 text-quiet" /> : <Tag>{t.soon}</Tag>}</>;
-        return <li key={s.label}>{s.to && !s.ok ? <Link to={s.to} className="-mx-2 flex min-h-14 items-center gap-3 rounded-xl px-2 transition-colors hover:bg-brand-soft">{inner}</Link> : <div className="flex min-h-14 items-center gap-3">{inner}</div>}</li>; })}</ol></section>
-    <section className="flex flex-wrap gap-3"><Link className="btn btn-main" to={`/b/${id}/content/new`}><Icon name="pencil" className="size-4" />{t.write}</Link><Link className="btn" to={`/b/${id}/media`}><Icon name="media" className="size-4" />{t.addFiles}</Link><Link className="btn" to={`/b/${id}/calendar`}><Icon name="calendar" className="size-4" />{t.calendar}</Link></section></>;
+      <ol className="divide-y divide-line">{steps.map((s, i) => { const inner = <><span className={'grid size-7 shrink-0 place-items-center rounded-full text-sm font-bold ' + (s.ok ? 'bg-good text-white' : i === next ? 'bg-brand text-white' : 'border-2 border-[#cdd4e0] text-quiet')}>{s.ok ? <Icon name="check" className="size-4" /> : i + 1}</span>
+        <span className={'min-w-0 flex-1 ' + (s.ok ? 'text-quiet' : 'font-semibold')}>{t.stepNames[i]}</span>{s.ok ? <Tag tone="good">{t.done}</Tag> : <Icon name="chevron" className="size-5 text-quiet" />}</>;
+        return <li key={i}>{s.ok ? <div className="flex min-h-14 items-center gap-3">{inner}</div> : <Link to={s.to} className="-mx-2 flex min-h-14 items-center gap-3 rounded-xl px-2 transition-colors hover:bg-brand-soft">{inner}</Link>}</li>; })}</ol></section>}
+    {paused && !held && <section className="card rise flex flex-wrap items-center justify-between gap-3 bg-warn-soft"><div><h2>{t.paused}</h2><p>{t.pausedLine}</p></div><Link className="btn btn-main" to={b.workspace_paused ? '/all' : `/b/${id}/settings`}>{t.resume}</Link></section>}
+    <section aria-label={t.make} className="grid gap-4 md:grid-cols-3">{[{ to: `/b/${id}/content/design`, icon: 'star', h: t.festival, p: t.festivalLine }, { to: `/b/${id}/content/new?write=1`, icon: 'content', h: t.write, p: t.writeLine }, { to: `/b/${id}/media`, icon: 'media', h: t.photos, p: t.photosLine }].map(x =>
+      <Link key={x.h} to={x.to} className="card card-link grid content-start gap-2 p-5"><span className="grid size-10 place-items-center rounded-xl bg-brand-soft text-brand"><Icon name={x.icon} className="size-5" /></span><h2>{x.h}</h2><p className="text-quiet">{x.p}</p></Link>)}</section>
+    <Upcoming id={id} />
+    <section className="card grid gap-2"><div className="flex items-center gap-2"><h2>{t.autopilot}</h2><Tag>{t.soon}</Tag></div><p className="text-quiet">{t.autopilotLine}</p></section></>;
 }

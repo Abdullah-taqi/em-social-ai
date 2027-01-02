@@ -30,6 +30,7 @@ export const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { day:
 
 // ---------- Icons and logo ----------
 const ICONS: Record<string, string> = {
+  star: 'M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.400 9.300l6-.7z',
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', content: 'M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M9 13h6M9 17h6',
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', media: 'M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 3-3L20 16', business: 'M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0M10 20v-5h4v5',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6', all: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', admin: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4',

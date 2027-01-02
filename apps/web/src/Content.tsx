@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'; import { Link, useNavigate, useSearchParams } from 'react-router-dom'; import { Design } from './Design.tsx';
-import { api } from './api.ts'; import { Attach } from './Media.tsx'; import { Field, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts';
+import { useEffect, useState, type FormEvent } from 'react'; import { Link, useNavigate, useSearchParams } from 'react-router-dom'; import { Calendar } from './Calendar.tsx'; import { Design } from './Design.tsx';
+import { api } from './api.ts'; import { Attach } from './Media.tsx'; import { Field, Icon, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts';
 const TONE: Record<string, 'good' | 'warn' | 'bad' | 'plain'> = { approved: 'good', scheduled: 'good', published: 'good', pending_approval: 'warn', needs_review: 'warn', failed: 'bad', rejected: 'bad' };
 const fmt = (iso: string | null, tz: string) => iso ? new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: tz }).format(new Date(iso)) : w.content.noTime;
 /** "YYYY-MM-DDTHH:mm" in the business's own time zone, for a date-time box. */
@@ -13,15 +13,17 @@ export const Card = ({ c, tz, to, extra }: { c: any; tz: string; to: string; ext
 const useTz = (id: string) => { const { data } = useApi(`/businesses/${id}`); return data?.timezone as string | undefined; };
 
 export function Content({ id, sub }: { id: string; sub?: string }) {
-  return sub === 'design' ? <Design id={id} /> : sub === 'new' ? <Write id={id} /> : sub ? <Review id={id} cid={sub} /> : <List id={id} />;
+  return sub === 'design' ? <Design id={id} /> : sub === 'new' ? <NewPost id={id} /> : sub === 'calendar' ? <><Tabs id={id} on="calendar" /><Calendar id={id} /></> : sub ? <Review id={id} cid={sub} /> : <List id={id} />;
 }
-/** Festivals in the next 60 days, from the real calendar. One tap opens the design screen with that festival chosen (FCL-1). */
-function Upcoming({ id }: { id: string }) {
-  const { data } = useApi<any>(`/businesses/${id}/festivals/upcoming?days=60`), t = w.upcoming; if (!data?.items?.length) return null;
-  const when = (d: string, n: number) => n === 0 ? t.today : n === 1 ? t.tomorrow : t.inDays(n), nice = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-  return <section className="card grid gap-3" aria-label={t.title}><div><h2>{t.title}</h2><p className="text-quiet">{t.line}</p></div>
-    <ul className="grid gap-2 sm:grid-cols-2">{data.items.map((f: any) => <li key={f.id + f.date} className="flex items-center justify-between gap-3 rounded-lg border border-line p-3"><div className="flex items-center gap-3"><span className="inline-block size-8 shrink-0 rounded-full border border-line" style={{ background: f.swatch }} aria-hidden /><div><div className="font-medium">{f.label}</div><div className="text-quiet">{nice(f.date)} · {when(f.date, f.in_days)}{f.how === 'moon' ? ' · ' + t.checkMoon : ''}</div></div></div><Link className="btn" to={`/b/${id}/content/design?festival=${f.id}`}>{t.make}</Link></li>)}</ul>
-    <p className="text-quiet">{t.note}</p></section>;
+/** Posts has two views, the list and the calendar (UX-10). */
+function Tabs({ id, on }: { id: string; on: 'list' | 'calendar' }) {
+  const t = w.content; return <div className="flex gap-2" role="tablist">{([['list', t.listTab, `/b/${id}/content`], ['calendar', t.calendarTab, `/b/${id}/content/calendar`]] as const).map(([k, label, to]) => <Link key={k} role="tab" aria-selected={on === k} to={to} className={`btn ${on === k ? 'btn-main' : ''}`}>{label}</Link>)}</div>;
+}
+/** New post (UX-11): two big choices first. Coming from a photo, a festival design or a Today shortcut skips straight to writing. */
+function NewPost({ id }: { id: string }) {
+  const [p] = useSearchParams(), t = w.newPost; if (p.get('write') || p.get('photo') || p.get('kind')) return <Write id={id} />;
+  return <><Link className="link" to={`/b/${id}/home`}>← {w.nav.home}</Link><div><h1>{t.title}</h1><p className="mt-1 text-quiet">{t.line}</p></div>
+    <div className="grid max-w-3xl gap-4 md:grid-cols-2">{[{ to: `/b/${id}/content/design`, icon: 'star', h: t.festival, p: t.festivalLine }, { to: `/b/${id}/content/new?write=1`, icon: 'content', h: t.write, p: t.writeLine }].map(x => <Link key={x.h} to={x.to} className="card card-link grid content-start gap-2 p-6"><span className="grid size-11 place-items-center rounded-xl bg-brand-soft text-brand"><Icon name={x.icon} className="size-6" /></span><h2>{x.h}</h2><p className="text-quiet">{x.p}</p></Link>)}</div><p className="text-quiet">{t.later}</p></>;
 }
 function List({ id }: { id: string }) {
   const [filter, setFilter] = useState<'waiting' | 'all'>('waiting'), [picked, setPicked] = useState<string[]>([]), [note, setNote] = useState(''), a = useAction(), tz = useTz(id);
@@ -29,8 +31,7 @@ function List({ id }: { id: string }) {
   const approve = () => a.run(async () => { const r = await api('/content/approve', 'POST', { items: data.filter(c => picked.includes(c.id)).map(c => ({ id: c.id, version: c.current_version })) });
     setNote(`${r.approved.length} ${t.approvedN}${r.skipped ? `, ${r.skipped} ${t.changedN}` : ''}`); setPicked([]); reload(); });
   return <><div className="flex flex-wrap items-center justify-between gap-3"><h1>{t.title}</h1><Link className="btn btn-main" to={`/b/${id}/content/new`}>{t.write}</Link></div>
-    <Upcoming id={id} />
-    <div className="flex gap-2" role="tablist">{(['waiting', 'all'] as const).map(k => <button key={k} role="tab" aria-selected={filter === k} className={`btn ${filter === k ? 'btn-main' : ''}`} onClick={() => { setFilter(k); setPicked([]); setNote(''); }}>{k === 'waiting' ? t.waitingTab : t.allTab}</button>)}</div>
+    <Tabs id={id} on="list" /><div className="flex gap-2" role="tablist">{(['waiting', 'all'] as const).map(k => <button key={k} role="tab" aria-selected={filter === k} className={`btn ${filter === k ? 'btn-main' : ''}`} onClick={() => { setFilter(k); setPicked([]); setNote(''); }}>{k === 'waiting' ? t.waitingTab : t.allTab}</button>)}</div>
     {data.some(c => c.status === 'pending_approval' && !c.social_account_id) && <p className="rounded-lg bg-brand-soft px-4 py-3">{t.approveNote}</p>}
     {note && <p role="status" className="rounded-lg bg-brand-soft px-4 py-3 font-semibold">{note}</p>}<Problem error={a.error} />
     {filter === 'waiting' && data.length > 1 && <button className="btn justify-self-start" onClick={() => setPicked(picked.length === data.length ? [] : data.map(c => c.id))}>{picked.length === data.length ? w.content.pickNone : w.content.pickAll}</button>}
