@@ -17,7 +17,7 @@ export function Setup({ id }: { id: string }) {
   return <>
     <div><h1>{t.title}</h1><p className="mt-1 text-quiet">{t.line}</p></div>
     <div className="max-w-3xl"><p className="mb-2 font-semibold text-quiet">{t.step(at + 1, n)}: {t.names[at]}</p><div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={n} aria-valuenow={ok.filter(Boolean).length}><i style={{ width: `${(ok.filter(Boolean).length / n) * 100}%` }} /></div>
-      <ol className="mt-3 flex flex-wrap gap-2">{t.names.map((name, i) => <li key={name}><button type="button" onClick={() => to(i)} aria-current={i === at ? 'step' : undefined} className={'btn min-h-10 ' + (i === at ? 'btn-main' : '')}>{ok[i] ? <Icon name="check" className="size-4" /> : i + 1}<span className="sr-only">{name}</span></button></li>)}</ol></div>
+      <ol className="mt-3 flex flex-wrap gap-2">{t.names.map((name, i) => <li key={name}><button type="button" onClick={() => to(i)} aria-current={i === at ? 'step' : undefined} className={'btn min-h-10 rounded-full ' + (i === at ? 'btn-main' : ok[i] ? 'text-good' : '')}>{ok[i] ? <Icon name="check" className="size-4" /> : i + 1}<span className="sr-only xl:not-sr-only">{name}</span></button></li>)}</ol></div>
     <div className="grid max-w-3xl gap-5">
       {at === 0 && <form className="card grid gap-5 p-5 sm:p-7" onSubmit={about}><div><h2>{t.names[0]}</h2><p className="text-quiet">{t.aboutLine}</p></div>
         <Field label={t.description} hint={t.descriptionHint}>{i => <textarea id={i} name="description" rows={4} maxLength={2000} defaultValue={b.description ?? ''} required />}</Field><ThemeColour initial={b.theme_colours?.length ? b.theme_colours : b.theme_colour ? [b.theme_colour] : []} />
