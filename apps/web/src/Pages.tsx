@@ -7,6 +7,7 @@ export function Business({ id, refresh }: P) {
   const submit = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget), v: any = Object.fromEntries(f); v.objectives = f.getAll('objectives'); setSaved(false); a.run(() => api(`/businesses/${id}`, 'PATCH', v)).then(ok => { if (ok) { setSaved(true); refresh(); } }); };
   return <><div><h1>{t.title}</h1></div><form className="card grid gap-5 p-5 sm:p-7" onSubmit={submit} onChange={() => setSaved(false)}>
     <div className="grid gap-5 md:grid-cols-2"><Field label={t.name} name="name" defaultValue={b.name} required maxLength={120} /><Field label={t.website} name="website" type="url" placeholder="https://" defaultValue={b.website ?? ''} bad={a.bad('website')} /></div>
+    <Field label={t.tagline} hint={t.taglineHint} name="tagline" maxLength={70} defaultValue={b.tagline ?? ''} />
     <Field label={t.products} name="products_summary" defaultValue={b.products_summary} required maxLength={500} />
     <Field label={t.description}>{i => <textarea id={i} name="description" rows={5} maxLength={2000} defaultValue={b.description ?? ''} />}</Field>
     <div className="grid gap-5 md:grid-cols-3"><Field label={t.region} name="region" defaultValue={b.region} required /><Field label={t.country} name="country" defaultValue={b.country} required />

@@ -90,10 +90,24 @@ export async function mediaPublicRoutes(app: FastifyInstance, cfg: Config, db: D
   });
 }
 
+/** The most a business may keep in its library. */
+export const storageCap = (env: Record<string, string | undefined>) => Number(env.MEDIA_LIMIT_MB) > 0 ? Number(env.MEDIA_LIMIT_MB) * 1024 * 1024 : LIMITS.storage;
+/** Keeps one processed picture or video in a business's library. The same picture twice is kept once. */
+export async function saveLibraryAsset(db: Db, org: string, p: Processed, name: string | null) {
+  const sha = createHash('sha256').update(p.data).digest('hex');
+  return db.asService(async x => {
+    const [dup] = await x<{ id: string }>(`select id from media_assets where organization_id = $1 and sha256 = $2 and purpose = 'library'`, [org, sha]); if (dup) return { id: dup.id, duplicate: true };
+    const aid = randomUUID();
+    await x(`insert into media_assets(id, organization_id, purpose, media_type, storage_key, mime, bytes, width, height, duration_ms, sha256, status, original_name, rights_confirmed)
+      values ($1, $2, 'library', $3, $4, $5, $6, $7, $8, $9, $10, 'ready', $11, true)`, [aid, org, p.media_type, `db/${org}/${aid}`, p.mime, p.data.length, p.width, p.height, p.duration_ms, sha, name]);
+    await x('insert into private.media_blobs(asset_id, organization_id, data) values ($1, $2, $3)', [aid, org, p.data]);
+    return { id: aid, duplicate: false }; });
+}
+
 export async function mediaRoutes(s: FastifyInstance, cfg: Config, db: Db, env: Record<string, string | undefined>) {
   const key = linkKey(env, cfg), user = <T>(r: FastifyRequest, fn: Parameters<typeof db.asUser<T>>[1]) => db.asUser<T>(r.session.userId, fn, r.method === 'GET');
   const gone = () => new Problem(404, 'We could not find that, or you do not have access to it.');
-  const cap = Number(env.MEDIA_LIMIT_MB) > 0 ? Number(env.MEDIA_LIMIT_MB) * 1024 * 1024 : LIMITS.storage;
+  const cap = storageCap(env);
   const link = (id: string, seconds = 900) => mediaLink(key, '', id, seconds);   // relative: works on whatever address the app is opened at
   // Signed-in area. Raw file bodies, one file per request.
   s.addContentTypeParser(TYPES, { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
@@ -112,14 +126,8 @@ export async function mediaRoutes(s: FastifyInstance, cfg: Config, db: Db, env: 
     const [org, usage] = await user(r, async q => { const [o] = await q('select status from organizations where id = $1', [id]); if (!o) throw gone(); return [o, Number((await q('select coalesce(sum(bytes),0) b from media_assets where organization_id = $1', [id]))[0].b)] as const; });
     if (org.status !== 'active') throw new Problem(403, 'This business is on hold, so files cannot be added right now.');
     if (usage + r.body.length > cap) throw new Problem(413, 'Your storage is full. Please delete files you no longer need.');
-    const p = await processUpload(r.body), sha = createHash('sha256').update(p.data).digest('hex'), name = qs.name.replace(/[\u0000-\u001f<>]/g, '').trim() || null;
-    return db.asService(async x => {
-      const [dup] = await x<{ id: string }>(`select id from media_assets where organization_id = $1 and sha256 = $2 and purpose = 'library'`, [id, sha]); if (dup) return { id: dup.id, duplicate: true };
-      const aid = randomUUID();
-      await x(`insert into media_assets(id, organization_id, purpose, media_type, storage_key, mime, bytes, width, height, duration_ms, sha256, status, original_name, rights_confirmed)
-        values ($1, $2, 'library', $3, $4, $5, $6, $7, $8, $9, $10, 'ready', $11, true)`, [aid, id, p.media_type, `db/${id}/${aid}`, p.mime, p.data.length, p.width, p.height, p.duration_ms, sha, name]);
-      await x('insert into private.media_blobs(asset_id, organization_id, data) values ($1, $2, $3)', [aid, id, p.data]);
-      return { id: aid, duplicate: false }; }); });
+    const p = await processUpload(r.body), name = qs.name.replace(/[\u0000-\u001f<>]/g, '').trim() || null;
+    return saveLibraryAsset(db, id, p, name); });
   s.patch('/api/media/:id', async r => { const { id } = z.object({ id: z.uuid() }).parse(r.params), b = z.object({ note: z.string().trim().max(300) }).parse(r.body);
     await user(r, async q => { if (!(await q('select 1 from media_assets where id = $1', [id])).length) throw gone(); });
     await db.asService(x => x('update media_assets set user_note = $2 where id = $1', [id, b.note || null])); return { saved: true }; });

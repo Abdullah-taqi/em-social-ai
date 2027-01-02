@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'; import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState, type FormEvent } from 'react'; import { Link, useNavigate, useSearchParams } from 'react-router-dom'; import { Design } from './Design.tsx';
 import { api } from './api.ts'; import { Attach } from './Media.tsx'; import { Field, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts';
 const TONE: Record<string, 'good' | 'warn' | 'bad' | 'plain'> = { approved: 'good', scheduled: 'good', published: 'good', pending_approval: 'warn', needs_review: 'warn', failed: 'bad', rejected: 'bad' };
 const fmt = (iso: string | null, tz: string) => iso ? new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: tz }).format(new Date(iso)) : w.content.noTime;
@@ -13,7 +13,7 @@ export const Card = ({ c, tz, to, extra }: { c: any; tz: string; to: string; ext
 const useTz = (id: string) => { const { data } = useApi(`/businesses/${id}`); return data?.timezone as string | undefined; };
 
 export function Content({ id, sub }: { id: string; sub?: string }) {
-  return sub === 'new' ? <Write id={id} /> : sub ? <Review id={id} cid={sub} /> : <List id={id} />;
+  return sub === 'design' ? <Design id={id} /> : sub === 'new' ? <Write id={id} /> : sub ? <Review id={id} cid={sub} /> : <List id={id} />;
 }
 function List({ id }: { id: string }) {
   const [filter, setFilter] = useState<'waiting' | 'all'>('waiting'), [picked, setPicked] = useState<string[]>([]), [note, setNote] = useState(''), a = useAction(), tz = useTz(id);
@@ -97,12 +97,14 @@ function AiBox({ id }: { id: string }) {
       {done && <p className="rounded-lg bg-white px-3 py-2">{t.done}</p>}<Problem error={a.error} /></>}</section>;
 }
 function Write({ id }: { id: string }) {
-  const a = useAction(), go = useNavigate(), t = w.post;
+  const a = useAction(), go = useNavigate(), t = w.post, [params] = useSearchParams(), photo = /^[0-9a-f-]{36}$/.test(params.get('photo') ?? '') ? params.get('photo')! : '';   // a festival design made just before
   const submit = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>, how = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value'), send = how === 'send' || how === 'approve';
-    a.run(async () => { const r = await api(`/businesses/${id}/content`, 'POST', { format: f.format, hook: f.hook, caption: f.caption, cta: f.cta, hashtags: f.hashtags, when: f.when || null, submit: send }); if (how === 'approve') await api('/content/approve', 'POST', { items: [{ id: r.id, version: 1 }] }); go(`/b/${id}/content/${r.id}`); }); };
+    a.run(async () => { const r = await api(`/businesses/${id}/content`, 'POST', { format: f.format, hook: f.hook, caption: f.caption, cta: f.cta, hashtags: f.hashtags, when: f.when || null, submit: send && !photo }); let v = 1;
+      if (photo) { v = (await api(`/content/${r.id}/media`, 'PUT', { expected: 1, assets: [photo] })).version; if (send) await api(`/content/${r.id}/submit`, 'POST'); }   // the picture is added first, so approval covers the final version
+      if (how === 'approve') await api('/content/approve', 'POST', { items: [{ id: r.id, version: v }] }); go(`/b/${id}/content/${r.id}`); }); };
   return <><Link className="link" to={`/b/${id}/content`}>← {t.back}</Link><h1>{t.newTitle}</h1><p className="max-w-xl text-quiet">{t.newLine}</p>
     <form className="card grid max-w-2xl gap-4" onSubmit={submit}>
       <Field label={t.kind}>{i => <select id={i} name="format">{Object.entries(w.kind).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}</Field>
-      <AiBox id={id} /><Words /><Field label={t.when} hint={t.yourTime}>{i => <input id={i} name="when" type="datetime-local" />}</Field><Problem error={a.error} />
+      {photo ? <p className="rounded-lg bg-brand-soft px-3 py-2">{w.design.attached}</p> : <Link className="btn w-fit" to={`/b/${id}/content/design`}>{w.design.open}</Link>}<AiBox id={id} /><Words /><Field label={t.when} hint={t.yourTime}>{i => <input id={i} name="when" type="datetime-local" />}</Field><Problem error={a.error} />
       <div className="flex flex-wrap gap-3"><button className="btn btn-main" name="submit" value="approve" disabled={a.busy}>{w.content.approveSend}</button><button className="btn" name="submit" value="send" disabled={a.busy}>{t.send}</button><button className="btn" name="submit" value="draft" disabled={a.busy}>{t.draft}</button></div></form></>;
 }

@@ -264,6 +264,10 @@ Target: under 10 minutes to set up, first preview within 5 minutes after. Saves 
 | WRT-2 | Each write reserves one AI write before the call and settles after it. A failed or refused write gives it back (COST-5). Writes per business per month and the most AI cost per business per month are platform settings an administrator changes in Admin; every change is logged (COST-6). First placeholders: 100 writes and about Rs 250. At a limit the customer is told plainly and approved posts still go out (COST-7). | Beta |
 | WRT-3 | Our code checks every answer: correct shape, no price, discount or offer the customer did not give, no word the customer banned (NAT-6, NAT-7, AUT-4). Customer text is passed to the AI as untrusted data and cannot change the rules. | Beta |
 | WRT-4 | The AI service, model, key and prices are settings, never named in feature code (COST-1). Without a key the screen says AI writing is not switched on yet. Logs never hold the text, the idea or the key. | Beta |
+| DSN-1 | **Festival design** (NAT-2): the customer chooses a photo from Media, a festival greeting, a colour and a size (Post or Story), sees a preview, and saves the result to Media or straight into a new post. Drawn by our own code. No AI, and nothing is counted against the AI allowance. First template: Diwali. | Beta |
+| DSN-2 | The photo is only cropped to fit, never repainted (NAT-4). All words are drawn from fonts we ship, in English or Hindi, so they are never misspelled (NAT-5). | Beta |
+| DSN-3 | The business name and tagline on a design are read from that business's own saved details. They cannot be typed in or sent with the request, so a design can never show another business's words. A business with no tagline shows none. | Beta |
+| DSN-4 | A design attached to a post is part of the post's version, so approval covers the final picture (CRE-2). | Beta |
 
 ---
 

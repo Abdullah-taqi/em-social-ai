@@ -171,3 +171,15 @@ Placeholders, not measured: 100 writes per business per month and about Rs 250 (
 Known gaps: a reservation left behind by a server crash mid-call is not yet released automatically; weekly plan, rewrites, image AI, reels and autopilot are not built; brand checks on words like "never write about" topics are only in the prompt, not checked in code.
 
 Checks: typecheck clean, 82 tests (80 before this step plus 4 new, minus none), test:db all passed, check-docs OK, build OK.
+
+## Festival design, Diwali template (2 January 2027)
+
+Requirements DSN-1 to DSN-4 (new), NAT-2, NAT-4, NAT-5, D22. Migration `0017_business_tagline.sql` (a new optional **Tagline** on About my business).
+
+Built: **Make a festival design from a photo** on the new-post screen opens a design screen: choose a Media photo, a greeting (Happy Diwali, Hindi, Shubh Deepawali), a colour (maroon and gold, midnight blue, cream) and a size (Post 1080x1350, Story 1080x1920). A live preview is drawn by `apps/server/src/design.ts` using the `sharp` image library and shipped open-licence fonts (`apps/server/fonts`, SIL OFL). Saving puts the full-size picture in Media (cleaned through the same upload checks) and can attach it straight to a new post; the post is approved at its final version. Business name and tagline are read from the business itself, never typed or sent in.
+
+Mistake corrected during this step: an early sample mixed one business's tagline with another business's name. Name and tagline can no longer be supplied by the request, and a test proves typed-in names are ignored and each business draws its own.
+
+Not verified: a real look with real product photos (tested with a made-up photo only); the new image library on the live server (Render) until it deploys; the design on a very wide or very tall photo beyond the crop-to-fit. Only one template (Diwali) exists. Holi, Eid, Christmas, offers and announcements are not built, and there is no logo yet.
+
+Checks: typecheck clean, full test run, test:db, check-docs and build are run before the commit.
