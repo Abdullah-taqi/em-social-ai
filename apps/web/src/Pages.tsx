@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'; import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { api, auth } from './api.ts'; import { day, Field, Icon, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts'; import { Brand } from './Brand.tsx'; import { Learned } from './Learned.tsx'; import { WeeklyPlan } from './WeeklyPlan.tsx';
+import { api, auth } from './api.ts'; import { day, Field, Icon, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts'; import { Brand } from './Brand.tsx'; import { Learned } from './Learned.tsx'; import { BrandKit } from './BrandKit.tsx'; import { WeeklyPlan } from './WeeklyPlan.tsx';
 type P = { id: string; refresh: () => void };
 export function Business({ id, refresh }: P) {
   const { data: b, error, reload } = useApi(`/businesses/${id}`), a = useAction(), [saved, setSaved] = useState(false), t = w.business; if (!b) return <Loading error={error} retry={reload} />;
@@ -8,13 +8,15 @@ export function Business({ id, refresh }: P) {
   return <><div><h1>{t.title}</h1></div><form className="card grid gap-5 p-5 sm:p-7" onSubmit={submit} onChange={() => setSaved(false)}>
     <div className="grid gap-5 md:grid-cols-2"><Field label={t.name} name="name" defaultValue={b.name} required maxLength={120} /><Field label={t.website} name="website" type="url" placeholder="https://" defaultValue={b.website ?? ''} bad={a.bad('website')} /></div>
     <Field label={t.tagline} hint={t.taglineHint} name="tagline" maxLength={70} defaultValue={b.tagline ?? ''} />
-    <ThemeColour initial={b.theme_colour ?? ''} />
+    <ThemeColour initial={b.theme_colours?.length ? b.theme_colours : b.theme_colour ? [b.theme_colour] : []} />
+    <div className="grid gap-5 md:grid-cols-2"><Field label={w.kit.phone} hint={w.kit.contactHint} name="contact_phone" type="tel" maxLength={20} defaultValue={b.contact_phone ?? ''} bad={a.bad('contact_phone')} /><Field label={w.kit.email} name="contact_email" type="email" maxLength={120} defaultValue={b.contact_email ?? ''} bad={a.bad('contact_email')} /></div>
     <Field label={t.products} name="products_summary" defaultValue={b.products_summary} required maxLength={500} />
     <Field label={t.description}>{i => <textarea id={i} name="description" rows={5} maxLength={2000} defaultValue={b.description ?? ''} />}</Field>
     <div className="grid gap-5 md:grid-cols-3"><Field label={t.region} name="region" defaultValue={b.region} required /><Field label={t.country} name="country" defaultValue={b.country} required />
       <Field label={t.timezone}>{i => <select id={i} name="timezone" defaultValue={b.timezone}>{zones.map(z => <option key={z}>{z}</option>)}</select>}</Field></div>
     <fieldset><legend className="mb-1 font-semibold">{t.goals}</legend><div className="grid sm:grid-cols-2 xl:grid-cols-3">{Object.entries(w.goals).map(([k, v]) => <label key={k} className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5 accent-brand" name="objectives" value={k} defaultChecked={b.objectives.includes(k)} />{v}</label>)}</div></fieldset>
     <Problem error={a.error} /><div className="flex items-center gap-4"><button className="btn btn-main" disabled={a.busy}>{t.save}</button>{saved && <span role="status" className="font-semibold text-good">{t.saved}</span>}</div></form>
+    <BrandKit id={id} b={b} refresh={reload} />
     <Brand id={id} />
     <Learned id={id} />
     {b.is_owner && <Access id={id} />}</>;
@@ -83,9 +85,10 @@ export function Alerts({ id }: { id: string }) {
         <div className="flex flex-wrap gap-3 pt-1">{post && <Link className="btn" to={`/b/${org}/content/${n.body.item}`} onClick={() => read(n.id)}>{t.open}</Link>}{acct && <Link className="btn" to={`/b/${org}/settings`} onClick={() => read(n.id)}>{t.reconnect}</Link>}{!n.read_at && <button className="btn" disabled={a.busy} onClick={() => read(n.id)}>{w.admin.billing.handled}</button>}</div></li>; })}</ul> : <p className="card md:max-w-2xl">{t.none}</p>}</>;
 }
 
-/** One saved colour per business. Festival designs follow it (DSN-6). An empty value means none. */
-export function ThemeColour({ initial }: { initial: string }) {
-  const [v, setV] = useState(initial), t = w.business;
-  return <div><span className="font-medium">{t.themeColour}</span><p className="text-quiet">{t.themeHint}</p><input type="hidden" name="theme_colour" value={v} />
-    <div className="mt-2 flex flex-wrap items-center gap-3"><input type="color" aria-label={t.themePick} value={v || '#8b5a2b'} onChange={e => setV(e.target.value)} className="h-11 w-16 cursor-pointer rounded border border-line" /><span className="text-quiet">{v ? v.toUpperCase() : t.themeNone}</span>{v && <button type="button" className="btn" onClick={() => setV('')}>{t.themeNone}</button>}</div></div>;
+/** Up to five saved colours per business. The first is the main colour; designs follow it, and the customer picks one per design (DSN-6, DSN-10). */
+export function ThemeColour({ initial }: { initial: string[] }) {
+  const [v, setV] = useState<string[]>(initial), t = w.business, k = w.kit, set = (i: number, c: string) => setV(v.map((x, n) => n === i ? c : x));
+  return <div><span className="font-medium">{k.colours}</span><p className="text-quiet">{k.coloursHint}</p><input type="hidden" name="theme_colours" value={v.join(',')} />
+    <ul className="mt-2 grid gap-2">{v.map((c, i) => <li key={i} className="flex flex-wrap items-center gap-3"><input type="color" aria-label={`${t.themePick} ${i + 1}`} value={c} onChange={e => set(i, e.target.value)} className="h-11 w-16 cursor-pointer rounded border border-line" /><span className="text-quiet">{c.toUpperCase()}</span>{i === 0 && <span className="font-semibold text-brand">{k.main}</span>}<button type="button" className="btn min-h-10" onClick={() => setV(v.filter((_, n) => n !== i))}>{k.removeColour}</button></li>)}</ul>
+    {!v.length && <p className="mt-2 text-quiet">{t.themeNone}</p>}{v.length < 5 && <button type="button" className="btn mt-3" onClick={() => setV([...v, ['#8b5a2b', '#1d4e89', '#2f6b4f', '#8b2f3a', '#5b3a6b'][v.length]])}>{k.addColour}</button>}</div>;
 }

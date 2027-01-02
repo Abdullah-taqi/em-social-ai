@@ -10,7 +10,7 @@ export function Setup({ id }: { id: string }) {
   const first = ok.findIndex(x => !x), at = Math.min(Math.max(Number(sp.get('step') ?? (first < 0 ? 0 : first + 1)) - 1, 0), n - 1);
   const to = (i: number) => { if (i >= n) { go(`/b/${id}/home`); return; } setSp({ step: String(i + 1) }); reload(); reloadBrand(); scrollTo(0, 0); };
   const next = () => to(at + 1), p = brand.profile;
-  const about = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget); a.run(async () => { await api(`/businesses/${id}`, 'PATCH', { description: String(f.get('description') ?? ''), theme_colour: String(f.get('theme_colour') ?? '') }); next(); }); };
+  const about = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget); a.run(async () => { await api(`/businesses/${id}`, 'PATCH', { description: String(f.get('description') ?? ''), theme_colours: String(f.get('theme_colours') ?? '') }); next(); }); };
   const voice = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget), one = (k: string) => String(f.get(k) ?? '').trim() || null;
     a.run(async () => { await api(`/businesses/${id}/brand`, 'PUT', { tone: one('tone'), visual_style: one('visual_style'), caption_style: p.caption_style ?? null, languages: p.languages ?? [], words_to_use: p.words_to_use ?? [], words_to_avoid: split(f.get('avoid')), restricted_topics: p.restricted_topics ?? [] }); next(); }); };
   const nav = (skip = true) => <div className="flex flex-wrap items-center gap-3">{at > 0 && <button type="button" className="btn" onClick={() => to(at - 1)}>{t.back}</button>}{skip && <button type="button" className="btn" onClick={next}>{t.skip}</button>}</div>;
@@ -20,7 +20,7 @@ export function Setup({ id }: { id: string }) {
       <ol className="mt-3 flex flex-wrap gap-2">{t.names.map((name, i) => <li key={name}><button type="button" onClick={() => to(i)} aria-current={i === at ? 'step' : undefined} className={'btn min-h-10 ' + (i === at ? 'btn-main' : '')}>{ok[i] ? <Icon name="check" className="size-4" /> : i + 1}<span className="sr-only">{name}</span></button></li>)}</ol></div>
     <div className="grid max-w-3xl gap-5">
       {at === 0 && <form className="card grid gap-5 p-5 sm:p-7" onSubmit={about}><div><h2>{t.names[0]}</h2><p className="text-quiet">{t.aboutLine}</p></div>
-        <Field label={t.description} hint={t.descriptionHint}>{i => <textarea id={i} name="description" rows={4} maxLength={2000} defaultValue={b.description ?? ''} required />}</Field><ThemeColour initial={b.theme_colour ?? ''} />
+        <Field label={t.description} hint={t.descriptionHint}>{i => <textarea id={i} name="description" rows={4} maxLength={2000} defaultValue={b.description ?? ''} required />}</Field><ThemeColour initial={b.theme_colours?.length ? b.theme_colours : b.theme_colour ? [b.theme_colour] : []} />
         <Problem error={a.error} /><div className="flex flex-wrap items-center gap-3"><button className="btn btn-main" disabled={a.busy}>{t.saveNext}</button>{nav()}</div></form>}
       {at === 1 && <form className="card grid gap-5 p-5 sm:p-7" onSubmit={voice}><div><h2>{t.names[1]}</h2><p className="text-quiet">{t.voiceLine}</p></div>
         <Field label={t.tone} hint={t.toneHint} name="tone" defaultValue={p.tone ?? ''} maxLength={300} required /><Field label={t.like} hint={t.likeHint} name="visual_style" defaultValue={p.visual_style ?? ''} maxLength={300} />

@@ -223,3 +223,11 @@ Checks: typecheck clean, full test run, test:db, check-docs and build are run be
 - Posts now has three tabs: Posts, Calendar, Designs. Designs shows all 16 festival designs with the business's own photo and colour, soonest first; tapping one opens the design screen with it chosen.
 - While a design preview is being made the screen shows a spinner on the picture, a message, and a labelled button ("Preparing your preview…") instead of a silently disabled button.
 - Checks: typecheck clean, tests pass, docs check OK, build OK. Not yet checked on a phone or the live site.
+
+## Theme colours, logo and details on designs (2 January 2027; DSN-10, DSN-11)
+- Migration 0022: `theme_colours` (up to five, first is main), `contact_phone`, `contact_email`, `design_show` (logo, name, tagline, phone, email, website on/off).
+- My brand: a colour list (add/remove up to five), phone and email fields, and a new "Logo and details on your designs" card with logo upload and an on/off switch for each item. Switches are off-limits for items that have no value yet.
+- Designs: fixed places. Logo in a badge at the bottom right, business name and one line of contact details at the bottom centre, tagline under the greeting. Checked by rendering all four layouts in Post and Story sizes. The design screen lets you pick which colour a design uses and says what will be added.
+- The logo is kept out of the photo library and out of the photo count. One logo per business; a new upload replaces it.
+- Applies to festival designs only. Captions written by AI do not add contact details yet.
+- Checks: typecheck clean, 112 tests pass, db tests pass, docs check OK, build OK. Not yet checked on a phone or live.

@@ -3,7 +3,7 @@
 import { createHash, createHmac, hkdfSync, timingSafeEqual, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process'; import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'; import { tmpdir } from 'node:os'; import { join } from 'node:path'; import { promisify } from 'node:util';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { z } from 'zod';
+import { z } from 'zod'; import sharp from 'sharp';
 import { Problem } from './app.ts'; import type { Config } from './config.ts'; import type { Db } from './db.ts';
 
 const run = promisify(execFile);
@@ -128,6 +128,25 @@ export async function mediaRoutes(s: FastifyInstance, cfg: Config, db: Db, env: 
     if (usage + r.body.length > cap) throw new Problem(413, 'Your storage is full. Please delete files you no longer need.');
     const p = await processUpload(r.body), name = qs.name.replace(/[\u0000-\u001f<>]/g, '').trim() || null;
     return saveLibraryAsset(db, id, p, name); });
+  // The business logo (DSN-11): one per business, kept apart from the photo library, shown on designs only if the customer leaves it switched on.
+  s.post('/api/businesses/:id/logo', { bodyLimit: 6 * 1024 * 1024, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async r => {
+    const { id } = z.object({ id: z.uuid() }).parse(r.params), qs = z.object({ rights: z.string().optional() }).parse(r.query);
+    if (qs.rights !== '1') throw bad('Please confirm that this logo is yours or that you have permission to use it.');
+    if (!Buffer.isBuffer(r.body) || !r.body.length) throw bad('We did not receive a file. Please try again.');
+    const kind = sniff(r.body); if (kind !== 'png' && kind !== 'jpeg' && kind !== 'webp') throw bad('Please use a PNG, JPEG or WebP picture for your logo.');
+    const [o] = await user(r, q => q('select status from organizations where id = $1', [id])); if (!o) throw gone(); if (o.status !== 'active') throw new Problem(403, 'This business is on hold, so files cannot be added right now.');
+    let png: Buffer, w = 0, h = 0; try { const out = await sharp(r.body, { limitInputPixels: 50e6 }).rotate().resize(600, 600, { fit: 'inside', withoutEnlargement: true }).png().toBuffer({ resolveWithObject: true }); png = out.data; w = out.info.width; h = out.info.height; } catch { throw bad('We could not read this picture. Please try another file.'); }
+    await db.asService(async x => { await x(`delete from media_assets where organization_id = $1 and purpose = 'logo'`, [id]); const aid = randomUUID();
+      await x(`insert into media_assets(id, organization_id, purpose, media_type, storage_key, mime, bytes, width, height, sha256, status, original_name, rights_confirmed) values ($1, $2, 'logo', 'image', $3, 'image/png', $4, $5, $6, $7, 'ready', 'Logo', true)`, [aid, id, `db/${id}/${aid}`, png.length, w, h, createHash('sha256').update(png).digest('hex')]);
+      await x('insert into private.media_blobs(asset_id, organization_id, data) values ($1, $2, $3)', [aid, id, png]); });
+    return { saved: true }; });
+  s.get('/api/businesses/:id/logo', async r => { const { id } = z.object({ id: z.uuid() }).parse(r.params);
+    const [o] = await user(r, q => q('select id from organizations where id = $1', [id])); if (!o) throw gone();
+    const [b] = await db.asService(x => x<{ data: Buffer }>(`select m.data from private.media_blobs m join media_assets a on a.id = m.asset_id where a.organization_id = $1 and a.purpose = 'logo' limit 1`, [id]));
+    return { image: b ? 'data:image/png;base64,' + (await sharp(b.data).resize(240, 240, { fit: 'inside' }).png().toBuffer()).toString('base64') : null }; });
+  s.delete('/api/businesses/:id/logo', async r => { const { id } = z.object({ id: z.uuid() }).parse(r.params);
+    const [o] = await user(r, q => q('select id from organizations where id = $1', [id])); if (!o) throw gone();
+    await db.asService(x => x(`delete from media_assets where organization_id = $1 and purpose = 'logo'`, [id])); return { deleted: true }; });
   s.patch('/api/media/:id', async r => { const { id } = z.object({ id: z.uuid() }).parse(r.params), b = z.object({ note: z.string().trim().max(300) }).parse(r.body);
     await user(r, async q => { if (!(await q('select 1 from media_assets where id = $1', [id])).length) throw gone(); });
     await db.asService(x => x('update media_assets set user_note = $2 where id = $1', [id, b.note || null])); return { saved: true }; });

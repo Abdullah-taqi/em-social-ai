@@ -10,7 +10,9 @@ const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 const text = (max: number) => z.string().trim().min(1).max(max), id = z.object({ id: z.uuid() });
 export const GOALS = ['enquiries', 'awareness', 'followers', 'website', 'products', 'sales', 'local', 'wholesale', 'credibility', 'seasonal'] as const;
 const business = z.object({ name: text(120), products: text(500), region: text(120), country: text(80), goal: z.enum(GOALS), timezone: z.string().max(60).default('Asia/Kolkata') });
-const edit = z.object({ name: text(120), products_summary: text(500), description: z.string().trim().max(2000), tagline: z.string().trim().max(70), theme_colour: z.union([z.literal(''), z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Please choose a colour.')]).transform(v => v || null), website: z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(300)]),
+const edit = z.object({ name: text(120), products_summary: text(500), description: z.string().trim().max(2000), tagline: z.string().trim().max(70), theme_colours: z.union([z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Please choose a colour.')).max(5), z.string().transform(v => v.split(',').map(x => x.trim()).filter(Boolean)).pipe(z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Please choose a colour.')).max(5))]), contact_phone: z.union([z.literal(''), z.string().trim().regex(/^[0-9+() .-]{6,20}$/, 'Please enter a phone number with digits only.')]).transform(v => v || null), contact_email: z.union([z.literal(''), z.string().trim().max(120).pipe(z.email())]).transform(v => v || null),
+  design_show: z.object({ logo: z.boolean(), name: z.boolean(), tagline: z.boolean(), phone: z.boolean(), email: z.boolean(), website: z.boolean() }),
+  theme_colour: z.union([z.literal(''), z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Please choose a colour.')]).transform(v => v || null), website: z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(300)]),
   region: text(120), country: text(80), objectives: z.array(z.enum(GOALS)).max(10), timezone: z.string().max(60) }).partial();
 // Database messages turned into words a customer can act on
 const FRIENDLY: [string, number, string][] = [
@@ -74,7 +76,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
       from organizations o join workspace_members m on m.workspace_id = o.workspace_id and m.user_id = $1
       order by o.created_at`, [r.session.userId])));
     s.get('/api/businesses/:id', async r => { const { id: o } = id.parse(r.params); return user(r, async q => {
-      const [b] = await q(`select id, name, is_demo, tagline, theme_colour, products_summary, description, website, region, country, objectives, timezone, status, status_reason, publishing_paused, publishing_paused_by_owner,
+      const [b] = await q(`select id, name, is_demo, tagline, theme_colour, theme_colours, contact_phone, contact_email, design_show, products_summary, description, website, region, country, objectives, timezone, status, status_reason, publishing_paused, publishing_paused_by_owner,
         exists(select 1 from workspace_members m where m.workspace_id = organizations.workspace_id and m.user_id = $2) as is_owner,
         (select publishing_paused from workspaces w where w.id = organizations.workspace_id) as workspace_paused,
         (select count(*)::int from social_accounts a where a.organization_id = organizations.id and a.status = 'connected') as connected,
@@ -110,7 +112,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
     s.post('/api/businesses/:id/plan-request', async r => { const { id: o } = id.parse(r.params), b = z.object({ kind: z.enum(['renew', 'upgrade', 'downgrade', 'extra_account', 'other']), plan_id: z.uuid().optional(), message: z.string().trim().max(500).optional() }).parse(r.body);
       return user(r, async q => (await q('select request_plan_change($1,$2,$3,$4) id', [o, b.kind, b.plan_id ?? null, b.message ?? null]))[0]); });
     s.get('/api/businesses/:id/plan-requests', async r => { const { id: o } = id.parse(r.params); return user(r, q => q(`select x.id, x.kind, x.status, x.created_at from plan_requests x join organizations g on g.workspace_id = x.workspace_id where g.id = $1 order by x.created_at desc limit 5`, [o])); });
-    s.patch('/api/businesses/:id', async r => { const { id: o } = id.parse(r.params), b = edit.parse(r.body), k = Object.keys(b); if (!k.length) throw new Problem(400, 'Nothing to save.');
+    s.patch('/api/businesses/:id', async r => { const { id: o } = id.parse(r.params), b: any = edit.parse(r.body); if (b.theme_colours) b.theme_colour = b.theme_colours[0] ?? null; const k = Object.keys(b); if (!k.length) throw new Problem(400, 'Nothing to save.');
       if (b.timezone && !Intl.supportedValuesOf('timeZone').concat('Asia/Kolkata', 'UTC').includes(b.timezone)) throw new Problem(400, 'Please choose a time zone from the list.');
       return user(r, async q => { const u = await q(`update organizations set ${k.map((c, i) => `${c} = $${i + 2}`).join(', ')} where id = $1 returning id`, [o, ...Object.values(b)]);   // names come from the schema above, never the request
         if (!u.length) throw new Problem(404, 'We could not find that, or you do not have access to it.'); return { saved: true }; }); });
