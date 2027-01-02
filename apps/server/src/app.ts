@@ -10,7 +10,7 @@ const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 const text = (max: number) => z.string().trim().min(1).max(max), id = z.object({ id: z.uuid() });
 export const GOALS = ['enquiries', 'awareness', 'followers', 'website', 'products', 'sales', 'local', 'wholesale', 'credibility', 'seasonal'] as const;
 const business = z.object({ name: text(120), products: text(500), region: text(120), country: text(80), goal: z.enum(GOALS), timezone: z.string().max(60).default('Asia/Kolkata') });
-const edit = z.object({ name: text(120), products_summary: text(500), description: z.string().trim().max(2000), tagline: z.string().trim().max(70), website: z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(300)]),
+const edit = z.object({ name: text(120), products_summary: text(500), description: z.string().trim().max(2000), tagline: z.string().trim().max(70), theme_colour: z.union([z.literal(''), z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Please choose a colour.')]).transform(v => v || null), website: z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(300)]),
   region: text(120), country: text(80), objectives: z.array(z.enum(GOALS)).max(10), timezone: z.string().max(60) }).partial();
 // Database messages turned into words a customer can act on
 const FRIENDLY: [string, number, string][] = [
@@ -74,7 +74,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
       from organizations o join workspace_members m on m.workspace_id = o.workspace_id and m.user_id = $1
       order by o.created_at`, [r.session.userId])));
     s.get('/api/businesses/:id', async r => { const { id: o } = id.parse(r.params); return user(r, async q => {
-      const [b] = await q(`select id, name, tagline, products_summary, description, website, region, country, objectives, timezone, status, status_reason, publishing_paused, publishing_paused_by_owner,
+      const [b] = await q(`select id, name, tagline, theme_colour, products_summary, description, website, region, country, objectives, timezone, status, status_reason, publishing_paused, publishing_paused_by_owner,
         exists(select 1 from workspace_members m where m.workspace_id = organizations.workspace_id and m.user_id = $2) as is_owner,
         (select publishing_paused from workspaces w where w.id = organizations.workspace_id) as workspace_paused,
         (select count(*)::int from social_accounts a where a.organization_id = organizations.id and a.status = 'connected') as connected,

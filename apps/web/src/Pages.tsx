@@ -8,6 +8,7 @@ export function Business({ id, refresh }: P) {
   return <><div><h1>{t.title}</h1></div><form className="card grid gap-5 p-5 sm:p-7" onSubmit={submit} onChange={() => setSaved(false)}>
     <div className="grid gap-5 md:grid-cols-2"><Field label={t.name} name="name" defaultValue={b.name} required maxLength={120} /><Field label={t.website} name="website" type="url" placeholder="https://" defaultValue={b.website ?? ''} bad={a.bad('website')} /></div>
     <Field label={t.tagline} hint={t.taglineHint} name="tagline" maxLength={70} defaultValue={b.tagline ?? ''} />
+    <ThemeColour initial={b.theme_colour ?? ''} />
     <Field label={t.products} name="products_summary" defaultValue={b.products_summary} required maxLength={500} />
     <Field label={t.description}>{i => <textarea id={i} name="description" rows={5} maxLength={2000} defaultValue={b.description ?? ''} />}</Field>
     <div className="grid gap-5 md:grid-cols-3"><Field label={t.region} name="region" defaultValue={b.region} required /><Field label={t.country} name="country" defaultValue={b.country} required />
@@ -78,4 +79,11 @@ export function Alerts({ id }: { id: string }) {
       return <li key={n.id} className="grid gap-1 px-4 py-3"><p className="flex flex-wrap items-center gap-2 font-semibold">{!n.read_at && <Tag tone="warn">{t.new}</Tag>}{post ? t.post : acct ? t.account : t.unknown}</p>
         <p>{post ? (w.attention[n.body.reason] ?? t.unknown) : acct ? `${t.accountLine} @${n.body.account}. ${t.accountNote}` : ''}</p><p className="text-sm text-quiet">{new Date(n.created_at).toLocaleString('en-IN')}</p>
         <div className="flex flex-wrap gap-3 pt-1">{post && <Link className="btn" to={`/b/${org}/content/${n.body.item}`} onClick={() => read(n.id)}>{t.open}</Link>}{acct && <Link className="btn" to={`/b/${org}/settings`} onClick={() => read(n.id)}>{t.reconnect}</Link>}{!n.read_at && <button className="btn" disabled={a.busy} onClick={() => read(n.id)}>{w.admin.billing.handled}</button>}</div></li>; })}</ul> : <p className="card md:max-w-2xl">{t.none}</p>}</>;
+}
+
+/** One saved colour per business. Festival designs follow it (DSN-6). An empty value means none. */
+function ThemeColour({ initial }: { initial: string }) {
+  const [v, setV] = useState(initial), t = w.business;
+  return <div><span className="font-medium">{t.themeColour}</span><p className="text-quiet">{t.themeHint}</p><input type="hidden" name="theme_colour" value={v} />
+    <div className="mt-2 flex flex-wrap items-center gap-3"><input type="color" aria-label={t.themePick} value={v || '#8b5a2b'} onChange={e => setV(e.target.value)} className="h-11 w-16 cursor-pointer rounded border border-line" /><span className="text-quiet">{v ? v.toUpperCase() : t.themeNone}</span>{v && <button type="button" className="btn" onClick={() => setV('')}>{t.themeNone}</button>}</div></div>;
 }

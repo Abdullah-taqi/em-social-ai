@@ -104,7 +104,7 @@ function Write({ id }: { id: string }) {
       if (how === 'approve') await api('/content/approve', 'POST', { items: [{ id: r.id, version: v }] }); go(`/b/${id}/content/${r.id}`); }); };
   return <><Link className="link" to={`/b/${id}/content`}>← {t.back}</Link><h1>{t.newTitle}</h1><p className="max-w-xl text-quiet">{t.newLine}</p>
     <form className="card grid max-w-2xl gap-4" onSubmit={submit}>
-      <Field label={t.kind}>{i => <select id={i} name="format">{Object.entries(w.kind).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}</Field>
+      <Field label={t.kind}>{i => <select id={i} name="format" defaultValue={['image', 'story', 'reel'].includes(params.get('kind') ?? '') ? params.get('kind')! : undefined}>{Object.entries(w.kind).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}</Field>
       {photo ? <p className="rounded-lg bg-brand-soft px-3 py-2">{w.design.attached}</p> : <Link className="btn w-fit" to={`/b/${id}/content/design`}>{w.design.open}</Link>}<AiBox id={id} /><Words /><Field label={t.when} hint={t.yourTime}>{i => <input id={i} name="when" type="datetime-local" />}</Field><Problem error={a.error} />
       <div className="flex flex-wrap gap-3"><button className="btn btn-main" name="submit" value="approve" disabled={a.busy}>{w.content.approveSend}</button><button className="btn" name="submit" value="send" disabled={a.busy}>{t.send}</button><button className="btn" name="submit" value="draft" disabled={a.busy}>{t.draft}</button></div></form></>;
 }

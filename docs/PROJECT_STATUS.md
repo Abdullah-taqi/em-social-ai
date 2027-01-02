@@ -183,3 +183,8 @@ Mistake corrected during this step: an early sample mixed one business's tagline
 Not verified: a real look with real product photos (tested with a made-up photo only); the new image library on the live server (Render) until it deploys; the design on a very wide or very tall photo beyond the crop-to-fit. Only one template (Diwali) exists. Holi, Eid, Christmas, offers and announcements are not built, and there is no logo yet.
 
 Checks: typecheck clean, full test run, test:db, check-docs and build are run before the commit.
+
+## Festival designs: 16 festivals, brand colour, sizes, layouts (2 January 2027)
+- Requirements DSN-5 to DSN-8. English-only greetings, 16 festivals, theme colour per business (migration 0018), Post / Story / Reel sizes (Reel is an 8-second silent video), four layouts chosen per business.
+- Tested with a plain made-up picture and mock data only. Not yet tried with real product photos or on Render. The Reel video is made with ffmpeg on the server and has not been posted to Instagram.
+- Owner to do: set a theme colour in About my business (Tajdaar brown, Lebras blue), make a design, and report anything that looks wrong.
