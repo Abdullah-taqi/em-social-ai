@@ -26,7 +26,7 @@ export function Setup({ id }: { id: string }) {
         <Field label={t.tone} hint={t.toneHint} name="tone" defaultValue={p.tone ?? ''} maxLength={300} required /><Field label={t.like} hint={t.likeHint} name="visual_style" defaultValue={p.visual_style ?? ''} maxLength={300} />
         <Field label={t.avoid} hint={t.avoidHint} name="avoid" defaultValue={(p.words_to_avoid ?? []).join(', ')} /><Problem error={a.error} /><div className="flex flex-wrap items-center gap-3"><button className="btn btn-main" disabled={a.busy}>{t.saveNext}</button>{nav()}</div></form>}
       {at === 2 && <><WeeklyPlan id={id} saveLabel={t.saveNext} onSaved={next} />{nav()}</>}
-      {at === 3 && <><p className="text-quiet">{t.instaLine}</p><Instagram id={id} can={b.is_owner || !b.publishing_paused_by_owner} /><p className="text-quiet">{t.instaSkip}</p>{nav()}</>}
+      {at === 3 && <><p className="text-quiet">{t.instaLine}</p><Instagram id={id} from="setup" can={b.is_owner || !b.publishing_paused_by_owner} /><p className="text-quiet">{t.instaSkip}</p>{nav()}</>}
       {at === 4 && <><p className="text-quiet">{t.photosLine}</p><Media id={id} /><div className="flex flex-wrap gap-3"><button className="btn btn-main" onClick={next}>{t.next}</button>{nav(false)}</div></>}
       {at === 5 && <section className="card grid gap-4 p-5 sm:p-7"><h2>{t.names[5]}</h2><p className="text-quiet">{t.firstLine}</p><div className="flex flex-wrap items-center gap-3"><Link className="btn btn-main" to={`/b/${id}/content/new`}>{t.firstButton}</Link><Link className="btn" to={`/b/${id}/home`}>{t.finish}</Link></div>{nav(false)}</section>}
     </div></>;

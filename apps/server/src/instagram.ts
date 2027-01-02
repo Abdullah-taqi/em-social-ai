@@ -16,14 +16,14 @@ export async function instagramRoutes(app: FastifyInstance, cfg: Config, db: Db,
   const haveMeta = META.every(k => env[k]?.trim()), ring = keyRingFromEnv(env);
   const ig = haveMeta ? makeClient(configFromEnv(env), { fetchImpl }) : null;
   if (haveMeta && !ring) console.log('Instagram connect is OFF (TOKEN_ENCRYPTION_KEY is missing or shorter than 32 characters).');
-  const back = (org: string, result: string) => `${cfg.appUrl}/b/${org}/settings?instagram=${result}`;
+  const back = (org: string, result: string, from = 'settings') => `${cfg.appUrl}/b/${org}/${from === 'setup' ? 'setup?step=4&' : 'settings?'}instagram=${result}`;
 
   // The one callback address Meta sends people back to. Ours first; anything else goes to the other handlers (Phase 0 check page).
   const mine: CallbackHandler = async (r, reply) => {
     const q = r.query as Record<string, string | undefined>; if (!q.state || !ig || !ring) return false;
-    const [a] = await db.asService(x => x<{ organization_id: string; expires_at: string }>('delete from private.connect_attempts where state_hash = $1 returning organization_id, expires_at', [hash(q.state!)]));   // single use
+    const [a] = await db.asService(x => x<{ organization_id: string; expires_at: string; return_to: string }>('delete from private.connect_attempts where state_hash = $1 returning organization_id, expires_at, return_to', [hash(q.state!)]));   // single use
     if (!a) return false;
-    const org = a.organization_id, to = (result: string) => reply.redirect(back(org, result));
+    const org = a.organization_id, to = (result: string) => reply.redirect(back(org, result, a.return_to));
     if (new Date(a.expires_at) < new Date()) { to('expired'); return true; }
     if (!q.code) { to('cancelled'); return true; }
     try {
@@ -68,11 +68,11 @@ export async function instagramRoutes(app: FastifyInstance, cfg: Config, db: Db,
       return user(r, async q => { if (!(await q('select 1 from organizations where id = $1', [id])).length) throw gone();
         const accounts = await q(`select a.id, a.username, a.status, a.publishing_paused, c.status as connection_status from social_accounts a join social_connections c on c.id = a.connection_id where a.organization_id = $1 and a.status <> 'disconnected' order by a.created_at`, [id]);
         return { available: instagramReady(env), accounts }; }); });
-    s.post('/api/businesses/:id/instagram/connect', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async r => { const { id } = z.object({ id: z.uuid() }).parse(r.params);
+    s.post('/api/businesses/:id/instagram/connect', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async r => { const { id } = z.object({ id: z.uuid() }).parse(r.params), from = z.object({ from: z.enum(['settings', 'setup']).default('settings') }).parse(r.body ?? {}).from;
       if (!ig || !ring) throw new Problem(503, 'Connecting Instagram is not switched on yet. Please try again later.');
       await user(r, async q => { const [o] = await q(`select status, is_demo from organizations where id = $1`, [id]); if (!o) throw gone(); if (o.is_demo) throw new Problem(403, 'This is a sample business, so it cannot connect a real Instagram account. Create your own business to connect Instagram.'); if (o.status !== 'active') throw new Problem(403, 'This business is on hold, so it cannot connect Instagram right now.'); });
       const state = randomBytes(24).toString('base64url');
-      await db.asService(async x => { await x('delete from private.connect_attempts where expires_at < now()'); await x(`insert into private.connect_attempts(state_hash, organization_id, user_id, expires_at) values ($1, $2, $3, now() + interval '10 minutes')`, [hash(state), id, r.session.userId]); });
+      await db.asService(async x => { await x('delete from private.connect_attempts where expires_at < now()'); await x(`insert into private.connect_attempts(state_hash, organization_id, user_id, expires_at, return_to) values ($1, $2, $3, now() + interval '10 minutes', $4)`, [hash(state), id, r.session.userId, from]); });
       return { url: ig.loginUrl(state) }; });
     s.post('/api/instagram/accounts/:id/disconnect', async r => { const { id } = z.object({ id: z.uuid() }).parse(r.params);
       await user(r, async q => { if (!(await q('select 1 from social_accounts where id = $1', [id])).length) throw gone(); });

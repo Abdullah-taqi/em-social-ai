@@ -37,6 +37,9 @@ test('connect: missing permission or cancelled or expired stores nothing', async
   granted = ['instagram_basic']; assert.match((await back(await connect('owner', b))).headers.location as string, /instagram=permissions$/);
   granted = ['instagram_basic', 'instagram_content_publish', 'instagram_manage_insights'];
   assert.match((await app.inject(`/callback?state=${await connect('owner', b)}&error=access_denied`)).headers.location as string, /instagram=cancelled$/);
+  const fromSetup = stateOf((await call('owner', 'POST', `/api/businesses/${b}/instagram/connect`, { from: 'setup' })).body.url);   // MOCK Meta: returns to the guided Setup
+  assert.match((await app.inject(`/callback?state=${fromSetup}&error=access_denied`)).headers.location as string, /\/setup\?step=4&instagram=cancelled$/);
+  assert.equal((await call('owner', 'POST', `/api/businesses/${b}/instagram/connect`, { from: 'evil' })).status, 400);
   const st = await connect('owner', b); await db.asService(q => q(`update private.connect_attempts set expires_at = now() - interval '1 minute'`)); assert.match((await back(st)).headers.location as string, /instagram=expired$/);
   accounts = []; assert.match((await back(await connect('owner', b))).headers.location as string, /instagram=none$/); accounts = [{ id: '17', username: 'shop.one' }];
   assert.equal((await db.asService(q => q<any>('select count(*)::int n from social_connections')))[0].n, before);

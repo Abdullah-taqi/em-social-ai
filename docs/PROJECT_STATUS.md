@@ -260,3 +260,6 @@ Checks: typecheck clean, full test run, test:db, check-docs and build are run be
 
 ## Calendar and Settings polish (2 January 2027; UX-18)
 - Calendar: the leftover keyboard-hint chips were removed. Settings: the Posting card now spans the full width and the Plan cards no longer stretch. Checked on desktop and phone width with screenshots.
+
+## Instagram connect returns to Setup (2 January 2027; IG-1)
+- Connecting from the guided Setup now returns to Setup step 4 with the result message, not to Settings (migration 0024 remembers where to return; only `settings` or `setup` are accepted). Tested with a mock Meta; no real account connected.

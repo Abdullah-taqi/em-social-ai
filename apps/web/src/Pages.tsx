@@ -59,9 +59,9 @@ export function All({ workspace, refresh }: { workspace: any; refresh: () => voi
     <div className="grid gap-5 md:grid-cols-2">{data.map(b => <article key={b.id} className="card grid gap-3"><h2 className="break-words">{b.name}</h2><div className="flex flex-wrap gap-2">{b.status !== 'active' && <Tag tone="bad">{t.hold}</Tag>}{b.publishing_paused && <Tag tone="warn">{t.paused}</Tag>}<Tag tone={b.reconnect ? 'bad' : b.connected ? 'good' : 'plain'}>{b.reconnect ? t.reconnect : b.connected ? t.connected : t.notConnected}</Tag></div><p>{b.waiting} {t.waiting}, {b.scheduled} {t.scheduled}{b.attention > 0 && `, ${b.attention} ${t.attention}`}</p><p className="text-quiet">{b.plan?.name}{b.plan && b.plan.status !== 'active' && `, ${(w.admin.billing.states[b.plan.status] ?? '').toLowerCase()}`}</p><button className="btn justify-self-start" onClick={() => go(`/b/${b.id}/home`)}>{t.open}</button></article>)}</div></>;
 }
 
-export function Instagram({ id, can }: { id: string; can: boolean }) {
+export function Instagram({ id, can, from = 'settings' }: { id: string; can: boolean; from?: 'settings' | 'setup' }) {
   const { data, error, reload } = useApi(`/businesses/${id}/instagram`), a = useAction(), [ask, setAsk] = useState(''), [sp, setSp] = useSearchParams(), t = w.ig, res = sp.get('instagram') as keyof typeof t.result | null;
-  const go = () => a.run(async () => { window.location.href = (await api(`/businesses/${id}/instagram/connect`, 'POST')).url; });
+  const go = () => a.run(async () => { window.location.href = (await api(`/businesses/${id}/instagram/connect`, 'POST', { from })).url; });
   return <section className="card grid content-start gap-3 md:col-span-2"><h2>{t.title}</h2>
     {res && t.result[res] && <p role="status" className={'rounded-lg px-3 py-2 font-semibold ' + (res === 'connected' ? 'bg-good-soft text-good' : 'bg-warn-soft text-warn')}>{t.result[res]} <button className="link ml-2" onClick={() => { sp.delete('instagram'); setSp(sp, { replace: true }); }}>OK</button></p>}
     {!data ? <Loading error={error} retry={reload} /> : <>
