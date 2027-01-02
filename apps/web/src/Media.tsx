@@ -42,7 +42,7 @@ export function Attach({ id, c, reload, editable }: { id: string; c: any; reload
   const fits = (m: any) => c.format === 'reel' ? m.media_type === 'video' : c.format === 'story' ? true : m.media_type === 'image', max = c.format === 'carousel' ? 10 : 1;
   const toggle = (mid: string) => setPick(p => p.includes(mid) ? p.filter(x => x !== mid) : max === 1 ? [mid] : p.length < max ? [...p, mid] : p);
   return <section className="card grid max-w-2xl gap-3"><h2>{t.title}</h2>
-    {c.media.length ? <ul className="flex flex-wrap gap-2">{c.media.map((m: any) => <li key={m.id}><Thumb m={m} className="size-24 rounded-lg" /></li>)}</ul> : <p className="text-quiet">{t.none}</p>}
+    {c.media.length ? <ul className="flex flex-wrap gap-2">{c.media.map((m: any) => <li key={m.id} className="grid gap-1"><Thumb m={m} className="size-24 rounded-lg" />{m.url && <a className="link text-sm" href={m.url} download>{t.download}</a>}</li>)}</ul> : <p className="text-quiet">{t.none}</p>}
     {editable && !open && <button className="btn justify-self-start" onClick={() => { setPick(c.media.map((m: any) => m.id)); setOpen(true); }}>{c.media.length ? t.change : t.choose}</button>}
     {open && <>{!lib.data ? <Loading error={lib.error} retry={lib.reload} /> : <>
       <p className="font-semibold">{t.hint[c.format]}</p>{c.status !== 'draft' && <p className="text-quiet">{t.changes}</p>}

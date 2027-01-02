@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'; import { Link, useNavigate, useSearchParams } from 'react-router-dom'; import { Calendar } from './Calendar.tsx'; import { Design } from './Design.tsx'; import { Designs } from './Designs.tsx';
+import { useEffect, useState, type FormEvent } from 'react'; import { Link, useNavigate, useSearchParams } from 'react-router-dom'; import { Calendar } from './Calendar.tsx'; import { Design } from './Design.tsx'; import { Designs } from './Designs.tsx'; import { Suggest } from './Suggest.tsx';
 import { api } from './api.ts'; import { Attach } from './Media.tsx'; import { Field, Icon, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts';
 const TONE: Record<string, 'good' | 'warn' | 'bad' | 'plain'> = { approved: 'good', scheduled: 'good', published: 'good', pending_approval: 'warn', needs_review: 'warn', failed: 'bad', rejected: 'bad' };
 const fmt = (iso: string | null, tz: string) => iso ? new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: tz }).format(new Date(iso)) : w.content.noTime;
@@ -13,7 +13,7 @@ export const Card = ({ c, tz, to, extra }: { c: any; tz: string; to: string; ext
 const useTz = (id: string) => { const { data } = useApi(`/businesses/${id}`); return data?.timezone as string | undefined; };
 
 export function Content({ id, sub }: { id: string; sub?: string }) {
-  return sub === 'design' ? <Design id={id} /> : sub === 'new' ? <NewPost id={id} /> : sub === 'designs' ? <><Tabs id={id} on="designs" /><Designs id={id} /></> : sub === 'calendar' ? <><Tabs id={id} on="calendar" /><Calendar id={id} /></> : sub ? <Review id={id} cid={sub} /> : <List id={id} />;
+  return sub === 'design' ? <Design id={id} /> : sub === 'new' ? <NewPost id={id} /> : sub === 'suggest' ? <Suggest id={id} /> : sub === 'designs' ? <><Tabs id={id} on="designs" /><Designs id={id} /></> : sub === 'calendar' ? <><Tabs id={id} on="calendar" /><Calendar id={id} /></> : sub ? <Review id={id} cid={sub} /> : <List id={id} />;
 }
 /** Posts has two views, the list and the calendar (UX-10). */
 function Tabs({ id, on }: { id: string; on: 'list' | 'calendar' | 'designs' }) {
@@ -23,7 +23,7 @@ function Tabs({ id, on }: { id: string; on: 'list' | 'calendar' | 'designs' }) {
 function NewPost({ id }: { id: string }) {
   const [p] = useSearchParams(), t = w.newPost; if (p.get('write') || p.get('photo') || p.get('kind')) return <Write id={id} />;
   return <><Link className="link" to={`/b/${id}/home`}>← {w.nav.home}</Link><div><h1>{t.title}</h1><p className="mt-1 text-quiet">{t.line}</p></div>
-    <div className="grid max-w-3xl gap-4 md:grid-cols-2">{[{ to: `/b/${id}/content/design`, icon: 'star', h: t.festival, p: t.festivalLine }, { to: `/b/${id}/content/new?write=1`, icon: 'content', h: t.write, p: t.writeLine }].map(x => <Link key={x.h} to={x.to} className="card card-link grid content-start gap-2 p-6"><span className="grid size-11 place-items-center rounded-xl bg-brand-soft text-brand"><Icon name={x.icon} className="size-6" /></span><h2>{x.h}</h2><p className="text-quiet">{x.p}</p></Link>)}</div><p className="text-quiet">{t.later}</p></>;
+    <div className="grid max-w-3xl gap-4 md:grid-cols-3">{[{ to: `/b/${id}/content/suggest`, icon: 'star', h: t.suggest, p: t.suggestLine }, { to: `/b/${id}/content/design`, icon: 'star', h: t.festival, p: t.festivalLine }, { to: `/b/${id}/content/new?write=1`, icon: 'content', h: t.write, p: t.writeLine }].map(x => <Link key={x.h} to={x.to} className="card card-link grid content-start gap-2 p-6"><span className="grid size-11 place-items-center rounded-xl bg-brand-soft text-brand"><Icon name={x.icon} className="size-6" /></span><h2>{x.h}</h2><p className="text-quiet">{x.p}</p></Link>)}</div><p className="text-quiet">{t.later}</p></>;
 }
 function List({ id }: { id: string }) {
   const [filter, setFilter] = useState<'waiting' | 'all'>('waiting'), [picked, setPicked] = useState<string[]>([]), [note, setNote] = useState(''), a = useAction(), tz = useTz(id);

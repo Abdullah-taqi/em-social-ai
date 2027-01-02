@@ -82,5 +82,8 @@ export const FESTIVALS: Festival[] = [
   std('durga_puja', 'Durga Puja', 'Happy Durga Puja', { classic: P('#5a0a12', '#b3122a', '#ffd27a', '#f5d27a', '#b98a2b', '#fff6ef', '#ffe0e2'), night: P('#1a0f3f', '#3b2a8c', '#ffd27a', '#f5d27a', '#b98a2b', '#fff6ef', '#e6e0ff'), light: P('#fffaf8', '#fbe0e2', '#ffb3c6', '#b8862b', '#8a5f14', '#9b0f22', '#6b3a3a') },
     (cx, y, s, p) => lotus(cx, y, s, p)),
 ];
+/** Not a festival: the plain frame used for a post with the customer's own headline (DSN-12). It is never listed, never on the calendar, and has no drawings of its own. */
+export const CUSTOM: Festival = { id: 'custom', label: 'Your own post', greeting: '', row: () => '', top: () => '', scatter: () => '', looks: {
+  classic: P('#1d1a17', '#3a322b', '#d9b36a', '#e3c27e', '#a8823a', '#fbefd2', '#eadcc0'), night: P('#0a1430', '#1f3270', '#7aa2ff', '#c9d6ff', '#7f93cf', '#ffffff', '#dfe6ff'), light: P('#fffaf0', '#f0e4cc', '#e7c98a', '#b8862b', '#8a5f14', '#3a2a14', '#6b5a43') } };
 export const FESTIVAL_IDS = FESTIVALS.map(f => f.id) as [string, ...string[]];
-export const festival = (id: string) => FESTIVALS.find(f => f.id === id)!;
+export const festival = (id: string) => id === 'custom' ? CUSTOM : FESTIVALS.find(f => f.id === id)!;

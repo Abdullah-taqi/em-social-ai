@@ -48,3 +48,10 @@ test('DSN-11: the logo, name, tagline and contact details are added only when sw
   assert.equal((await call(amy, 'PATCH', `/api/businesses/${org}`, { design_show: { logo: true } })).statusCode, 400, 'every choice must be given');
   assert.equal((await call(amy, 'DELETE', `/api/businesses/${org}/logo`)).statusCode, 200); assert.equal((await call(amy, 'GET', `/api/businesses/${org}/logo`)).json().image, null);
   assert.equal((await call(amy, 'PATCH', `/api/businesses/${org}`, { design_show: all })).statusCode, 200); const o3 = (await call(amy, 'GET', `/api/businesses/${org}/designs/options`)).json(); assert.equal(o3.details.logo, false, 'no logo uploaded, so nothing is added'); });
+test('DSN-12: a post with your own headline uses the plain frame, the typed words are cleaned and limited, and festival designs still ignore typed words', async () => {
+  const a = await prev({ festival: 'custom', headline: 'New arrivals' }), b = await prev({ festival: 'custom', headline: '' }), c = await prev({ festival: 'diwali', headline: 'New arrivals' }), d = await prev({ festival: 'diwali' });
+  assert.match(a, /^data:image\/jpeg/); assert.notEqual(a, b, 'the headline is drawn'); assert.equal(c, d, 'a festival design never takes typed words');
+  assert.equal((await call(amy, 'POST', `/api/businesses/${org}/designs/preview`, { festival: 'custom', headline: 'x'.repeat(31), look: 'classic', format: 'feed', media_id: photo })).statusCode, 400);
+  const saved = await call(amy, 'POST', `/api/businesses/${org}/designs`, { festival: 'custom', headline: 'New\u0000 arrivals', look: 'classic', format: 'story', media_id: photo }); assert.equal(saved.statusCode, 200);
+  const lib = (await call(amy, 'GET', `/api/businesses/${org}/media`)).json().items as any[]; assert.ok(lib.some(m => m.original_name === 'Story design: New arrivals'));
+  const o = (await call(amy, 'GET', `/api/businesses/${org}/designs/options`)).json(); assert.ok(!o.festivals.some((f: any) => f.id === 'custom'), 'it is never listed as a festival'); });

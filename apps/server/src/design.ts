@@ -12,7 +12,7 @@ export const SIZE_FOR_POST = { image: 'feed', carousel: 'feed', story: 'story', 
 export const SIZE_INFO = { feed: { label: 'Post', size: '1080 × 1350 (4:5)' }, story: { label: 'Story', size: '1080 × 1920 (9:16)' }, reel: { label: 'Reel', size: '1080 × 1920 (9:16), 8 seconds, video' } } as const;
 export type Format = keyof typeof FORMATS;
 export const LOOKS = ['classic', 'night', 'light'] as const;
-export type Spec = { festival: string; look: Look; format: Format; subline: string; name: string; brand: string | null; seed?: string; avoid?: readonly string[]; logo?: Buffer | null; contact?: string[]; show?: { name: boolean; tagline: boolean } };   // logo, contact lines and what to show come from the business's own settings (DSN-11)
+export type Spec = { festival: string; look: Look; format: Format; subline: string; name: string; brand: string | null; seed?: string; avoid?: readonly string[]; headline?: string; logo?: Buffer | null; contact?: string[]; show?: { name: boolean; tagline: boolean } };   // logo, contact lines and what to show come from the business's own settings (DSN-11)
 
 const esc = (s: string) => s.replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]!));
 export const cleanText = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -89,7 +89,7 @@ const size = (t: string) => Math.max(46, Math.min(124, Math.floor(840 / (0.58 * 
 
 /** Draws the design. `photo` is the customer's own picture; it is only cropped to fit, never repainted. */
 export async function renderDesign(spec: Spec, photo: Buffer, opts: { width?: number; quality?: number } = {}): Promise<Buffer> {
-  const [W, H] = FORMATS[spec.format], p = palette(spec.festival, spec.look, spec.brand), L = layoutOf(spec), ph = L.photo, full = L.shape === 'full', greeting = festival(spec.festival).greeting;
+  const [W, H] = FORMATS[spec.format], p = palette(spec.festival, spec.look, spec.brand), L = layoutOf(spec), ph = L.photo, full = L.shape === 'full', greeting = spec.headline !== undefined ? cleanText(spec.headline) : festival(spec.festival).greeting;
   let frame = sharp(photo).rotate().resize(ph.w, ph.h, { fit: 'cover', position: 'attention' });
   if (!full) frame = sharp(await frame.composite([{ input: Buffer.from(`<svg width="${ph.w}" height="${ph.h}"><path transform="translate(${-ph.x} ${-ph.y})" d="${outline(L, 0)}" fill="#fff"/></svg>`), blend: 'dest-in' }]).png().toBuffer());
   const border = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><path d="${outline(L, 7)}" fill="none" stroke="${p.gold}" stroke-width="7"/><path d="${outline(L, 16)}" fill="none" stroke="${p.goldDark}" stroke-width="2"/></svg>`);
@@ -97,12 +97,15 @@ export async function renderDesign(spec: Spec, photo: Buffer, opts: { width?: nu
   const at = async (text: string, px: number, color: string, y: number, kind: 'head' | 'sub' | 'name', width = W - 240) => {
     const b = await words(text, px, color, width, kind); if (!b) return 0; const m = await sharp(b).metadata();
     layers.push({ input: b, left: Math.max(0, Math.round((W - (m.width ?? 0)) / 2)), top: Math.round(y) }); return m.height ?? 0; };
-  const hs = Math.min(size(greeting), L.shape === 'arch' ? 96 : 124), hy = L.head + Math.round((124 - hs) * 0.3), hh = await at(greeting, hs, p.head, hy, 'head');
+  const hs = Math.min(size(greeting || 'x'), L.shape === 'arch' ? 96 : 124), hy = L.head + Math.round((124 - hs) * 0.3), hh = greeting ? await at(greeting, hs, p.head, hy, 'head') : 0;
   if (spec.show?.tagline !== false) await at(spec.subline, 46, p.sub, L.sub || hy + hh + 20, 'sub');
   // The footer has fixed places (DSN-11): name, then one line of contact details, centred and kept clear of the logo badge on the right.
   let fy = L.name; if (spec.show?.name !== false && cleanText(spec.name)) { await at(spec.name, 30, spec.look === 'light' ? p.head : p.gold, fy, 'name'); fy += 42; }
   const contact = (spec.contact ?? []).map(cleanText).filter(Boolean).join('   ·   ');
-  if (contact) await at(contact, Math.max(15, Math.min(22, Math.floor(740 / (0.5 * [...contact].length)))), spec.look === 'light' ? p.head : p.sub, fy, 'sub', W - 340);
+  if (contact) { const cb = await words(contact, Math.max(15, Math.min(22, Math.floor(740 / (0.5 * [...contact].length)))), spec.look === 'light' ? p.head : p.sub, W - 340, 'sub');
+    if (cb) { const m = await sharp(cb).metadata(), cw = m.width ?? 0, ch = m.height ?? 0, left = Math.max(0, Math.round((W - cw) / 2));
+      if (fy + ch > H - 80) layers.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${cw + 36}" height="${ch + 6}"><rect width="${cw + 36}" height="${ch + 6}" rx="8" fill="${full ? p.bg1 : p.bg2}"/></svg>`), left: left - 18, top: Math.round(fy) - 3 });   // near the bottom border, the words sit on a small patch so the frame line does not cut through them
+      layers.push({ input: cb, left, top: Math.round(fy) }); } }
   if (spec.logo) { const badge = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" rx="20" fill="#ffffff" fill-opacity="0.95"/></svg>')).composite([{ input: await sharp(spec.logo).resize(76, 76, { fit: 'inside' }).png().toBuffer(), gravity: 'center' }]).png().toBuffer(); layers.push({ input: badge, left: W - 140, top: L.name - 14 }); }
   const base = full ? await frame.png().toBuffer() : await sharp(backdrop(spec, p)).png().toBuffer();
   if (full) layers.unshift({ input: backdrop(spec, p), left: 0, top: 0 });
@@ -127,7 +130,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Db } from './db.ts'; import { Problem } from './app.ts'; import { processUpload, saveLibraryAsset, storageCap } from './media.ts';
 
-const body = z.object({ colour: z.number().int().min(0).max(4).default(0), festival: z.enum(FESTIVAL_IDS).default('diwali'), look: z.enum(LOOKS).default('classic'), format: z.enum(['feed', 'story', 'reel']).default('feed'), media_id: z.uuid() });   // the greeting, business name, tagline and colour are never sent in: they come from the festival and the business
+const body = z.object({ headline: z.string().max(30, 'Please keep the headline to 30 letters or fewer.').optional(), colour: z.number().int().min(0).max(4).default(0), festival: z.enum([...FESTIVAL_IDS, 'custom']).default('diwali'), look: z.enum(LOOKS).default('classic'), format: z.enum(['feed', 'story', 'reel']).default('feed'), media_id: z.uuid() });   // the greeting, business name, tagline and colour are never sent in: they come from the festival and the business
 
 type Biz = { name: string; tagline: string | null; theme_colour: string | null; theme_colours: string[]; website: string | null; contact_phone: string | null; contact_email: string | null; design_show: Record<string, boolean>; status: string; timezone: string };
 export async function designRoutes(s: FastifyInstance, db: Db, env: Record<string, string | undefined>) {
@@ -144,7 +147,7 @@ export async function designRoutes(s: FastifyInstance, db: Db, env: Record<strin
   };
   const on = (biz: Biz, k: string) => biz.design_show?.[k] !== false;
   const spec = (b: z.infer<typeof body>, biz: Biz, taste: Taste, logo: Buffer | null = null): Spec => { const main = biz.theme_colours?.[0] ?? biz.theme_colour, brand = biz.theme_colours?.[b.colour] ?? main;
-    return { avoid: avoidLayouts(taste), festival: b.festival, look: b.look, format: b.format, subline: cleanText(biz.tagline ?? ''), name: cleanText(biz.name), brand: isHex(brand) ? brand : null, seed: `${biz.name}|${main ?? ''}`,
+    return { headline: b.festival === 'custom' ? cleanText(b.headline ?? '') : undefined, avoid: avoidLayouts(taste), festival: b.festival, look: b.look, format: b.format, subline: cleanText(biz.tagline ?? ''), name: cleanText(biz.name), brand: isHex(brand) ? brand : null, seed: `${biz.name}|${main ?? ''}`,
       show: { name: on(biz, 'name'), tagline: on(biz, 'tagline') }, logo: on(biz, 'logo') ? logo : null,
       contact: [on(biz, 'phone') && biz.contact_phone, on(biz, 'email') && biz.contact_email, on(biz, 'website') && biz.website?.replace(/^https?:\/\//, '').replace(/\/$/, '')].filter((x): x is string => !!x) }; };
 
@@ -172,5 +175,5 @@ export async function designRoutes(s: FastifyInstance, db: Db, env: Record<strin
     const used = await user(r, async q => Number((await q('select coalesce(sum(bytes),0) b from media_assets where organization_id = $1', [o]))[0].b));
     const p = await processUpload(b.format === 'reel' ? await renderReel(spec(b, biz, taste, logo), photo) : await renderDesign(spec(b, biz, taste, logo), photo)); if (used + p.data.length > storageCap(env)) throw new Problem(413, 'Your storage is full. Please delete files you no longer need.');
     const sp = spec(b, biz, taste, logo);
-    return saveLibraryAsset(db, o, p, `${SIZE_INFO[b.format].label} design: ${festival(b.festival).greeting}`.slice(0, 120), { festival: b.festival, look: b.look, layout: layoutName(sp.seed ?? '', b.festival, sp.avoid), format: b.format }); });
+    return saveLibraryAsset(db, o, p, `${SIZE_INFO[b.format].label} design: ${b.festival === 'custom' ? cleanText(b.headline ?? '') || 'your own post' : festival(b.festival).greeting}`.slice(0, 120), { festival: b.festival, look: b.look, layout: layoutName(sp.seed ?? '', b.festival, sp.avoid), format: b.format }); });
 }

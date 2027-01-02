@@ -231,3 +231,10 @@ Checks: typecheck clean, full test run, test:db, check-docs and build are run be
 - The logo is kept out of the photo library and out of the photo count. One logo per business; a new upload replaces it.
 - Applies to festival designs only. Captions written by AI do not add contact details yet.
 - Checks: typecheck clean, 112 tests pass, db tests pass, docs check OK, build OK. Not yet checked on a phone or live.
+
+## Suggest a post for me (2 January 2027; DSN-12)
+- New post now has three choices: Suggest a post for me, Festival post, Write a post.
+- Suggest: describe the post, pick a type and a photo, optional words on the picture (30 letters). It writes the words with AI when switched on (reserves allowance first), makes the picture on a plain frame in the business colours with logo and details, saves it to Photos, creates the post and opens it for checking. Without AI the customer types the words.
+- The post page now has a Download link under each picture. Posting to Instagram still goes through Approve, then Post now or Schedule, so nothing posts without the customer's own tap.
+- Contact line near the bottom border now sits on a small patch so the frame line does not cut through it.
+- Not checked: real AI call (no key yet), phone layout, live site.

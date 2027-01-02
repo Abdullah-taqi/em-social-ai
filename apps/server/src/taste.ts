@@ -9,7 +9,7 @@ const LABELS: Record<string, string> = { 'format:image': 'Photo posts', 'format:
   'caption:short': 'Short captions', 'caption:medium': 'Medium-length captions', 'caption:long': 'Long captions',
   'look:classic': 'The rich colour look on designs', 'look:night': 'The night look on designs', 'look:light': 'The light look on designs',
   'layout:frame': 'The framed photo layout', 'layout:arch': 'The arch photo layout', 'layout:circle': 'The round photo layout', 'layout:full': 'The full photo layout' };
-export const traitLabel = (t: string) => LABELS[t] ?? (t.startsWith('festival:') ? `${FESTIVALS.find(f => f.id === t.slice(9))?.label ?? 'Festival'} posts` : null);
+export const traitLabel = (t: string) => LABELS[t] ?? (t === 'festival:custom' ? 'Posts with your own headline' : t.startsWith('festival:') ? `${FESTIVALS.find(f => f.id === t.slice(9))?.label ?? 'Festival'} posts` : null);
 
 export type Taste = { rows: { trait: string; likes: number; dislikes: number; rule: 'prefer' | 'avoid' | null }[] };
 export const EMPTY_TASTE: Taste = { rows: [] };
