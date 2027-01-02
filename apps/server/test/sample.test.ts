@@ -7,7 +7,10 @@ const call = (t: string, method: string, url: string, payload?: any) => app.inje
 before(async () => { db = await openDb(cfg); app = await buildApp(cfg, db, { rateLimit: 10000, ai: null });
   const su = async (e: string) => (await app.inject({ method: 'POST', url: '/api/local/signup', payload: { email: e, password: 'password-1', name: 'o' } })).json().token as string;
   amy = await su('sm1@example.test'); bob = await su('sm2@example.test'); for (const t of [amy, bob]) await call(t, 'GET', '/api/me');
+  await db.asOwner(async q => { await q(`insert into platform_admins(user_id) select id from auth.users where email = 'sm1@example.test'`); });   // only a Super Admin can make a sample
+
   await call(amy, 'POST', '/api/businesses', { name: 'Real Co', products: 'x', region: 'r', country: 'c', goal: 'sales' }); });
+test('a normal customer cannot make a sample business', async () => { assert.equal((await call(bob, 'POST', '/api/sample')).statusCode, 404); });
 after(async () => { await app.close(); await db.close(); });
 test('UX-17: one click makes a marked sample business with posts in every state, photos, a plan and learned likes', async () => {
   const r = await call(amy, 'POST', '/api/sample'); assert.equal(r.statusCode, 200); const o = r.json().id as string;

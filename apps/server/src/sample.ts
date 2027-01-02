@@ -45,7 +45,8 @@ export async function sampleRoutes(s: FastifyInstance, db: Db) {
   const user = <T>(r: FastifyRequest, fn: Parameters<typeof db.asUser<T>>[1]) => db.asUser<T>(r.session.userId, fn, false), id = z.object({ id: z.uuid() });
   const guard = async <T>(p: Promise<T>) => { try { return await p; } catch (e: any) { if (/forbidden/.test(e?.message)) throw new Problem(404, 'We could not find that, or you do not have access to it.'); if (/already/.test(e?.message)) throw new Problem(409, 'You already have a sample business.'); throw e; } };
 
-  s.post('/api/sample', { config: { rateLimit: { max: 3, timeWindow: '1 minute' } } }, async r => {
+  s.post('/api/sample', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async r => {
+    if (!(await db.asService(q => q(`select 1 from platform_admins where user_id = $1 and status = 'active'`, [r.session.userId]), true)).length) throw new Problem(404, 'We could not find that, or you do not have access to it.');   // Super Admin only (owner decision, 2 January 2027)
     const org: string = (await guard(user(r, async q => (await q('select public.create_sample_business($1) id', ['Asia/Kolkata']))[0].id)));
     try {
       const ids: string[] = []; for (let i = 0; i < THEMES.length; i++) ids.push((await saveLibraryAsset(db, org, await processUpload(await photo(i)), `${THEMES[i][2]}.jpg`)).id);
