@@ -3,7 +3,7 @@
 // The business name, tagline and theme colour are read from the business itself, so a design can never show another business's words or colours.
 import sharp from 'sharp';
 import { fileURLToPath } from 'node:url';
-import { FESTIVALS, FESTIVAL_IDS, festival, type Look, type Palette } from './festivals.ts';
+import { FESTIVALS, FESTIVAL_IDS, festival, type Look, type Palette } from './festivals.ts'; import { upcomingFestivals, todayIn } from './calendar.ts'; import { avoidLayouts, loadTaste, suggestLook, type Taste } from './taste.ts';
 
 const font = (n: string) => fileURLToPath(new URL('../fonts/' + n, import.meta.url));
 export const FORMATS = { feed: [1080, 1350], story: [1080, 1920], reel: [1080, 1920] } as const;
@@ -12,7 +12,7 @@ export const SIZE_FOR_POST = { image: 'feed', carousel: 'feed', story: 'story', 
 export const SIZE_INFO = { feed: { label: 'Post', size: '1080 × 1350 (4:5)' }, story: { label: 'Story', size: '1080 × 1920 (9:16)' }, reel: { label: 'Reel', size: '1080 × 1920 (9:16), 8 seconds, video' } } as const;
 export type Format = keyof typeof FORMATS;
 export const LOOKS = ['classic', 'night', 'light'] as const;
-export type Spec = { festival: string; look: Look; format: Format; subline: string; name: string; brand: string | null; seed?: string };
+export type Spec = { festival: string; look: Look; format: Format; subline: string; name: string; brand: string | null; seed?: string; avoid?: readonly string[] };
 
 const esc = (s: string) => s.replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]!));
 export const cleanText = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -40,7 +40,9 @@ export function palette(festivalId: string, look: Look, brand: string | null): P
 export const LAYOUT_NAMES = ['frame', 'arch', 'circle', 'full'] as const;
 export type LayoutName = typeof LAYOUT_NAMES[number];
 const ORDERS: LayoutName[][] = (function perm(a: LayoutName[]): LayoutName[][] { return a.length < 2 ? [a] : a.flatMap((x, i) => perm([...a.slice(0, i), ...a.slice(i + 1)]).map(r => [x, ...r])); })([...LAYOUT_NAMES]);   // all 24 orders
-export const layoutName = (seed: string, festivalId: string): LayoutName => ORDERS[seedOf(seed || 'default') % ORDERS.length][Math.max(0, FESTIVAL_IDS.indexOf(festivalId as any)) % 4];
+/** `avoid` lists layouts to skip (a layout the customer dislikes); the next one in the business's own order is used instead. */
+export const layoutName = (seed: string, festivalId: string, avoid: readonly string[] = []): LayoutName => { const order = ORDERS[seedOf(seed || 'default') % ORDERS.length], i = Math.max(0, FESTIVAL_IDS.indexOf(festivalId as any)) % 4;
+  for (let k = 0; k < 4; k++) { const l = order[(i + k) % 4]; if (!avoid.includes(l)) return l; } return order[i]; };
 type Lay = { shape: 'round' | 'arch' | 'circle' | 'full'; head: number; photo: { x: number; y: number; w: number; h: number }; sub: number; row: number | null; name: number; top: number };
 /** Where things go. Instagram covers the top and bottom of a Story with its own buttons, so Stories (and Reels) keep words well inside. */
 const LAYOUTS: Record<'frame' | 'arch' | 'circle' | 'full', Record<'feed' | 'story', Lay>> = {
@@ -48,7 +50,7 @@ const LAYOUTS: Record<'frame' | 'arch' | 'circle' | 'full', Record<'feed' | 'sto
   arch: { feed: { shape: 'arch', head: 1050, photo: { x: 190, y: 330, w: 700, h: 700 }, sub: 0, row: 250, name: 1262, top: 78 }, story: { shape: 'arch', head: 1420, photo: { x: 170, y: 560, w: 740, h: 800 }, sub: 0, row: 440, name: 1650, top: 250 } },
   circle: { feed: { shape: 'circle', head: 118, photo: { x: 190, y: 290, w: 700, h: 700 }, sub: 1030, row: 1196, name: 1258, top: 78 }, story: { shape: 'circle', head: 300, photo: { x: 190, y: 580, w: 700, h: 700 }, sub: 1330, row: 1520, name: 1650, top: 250 } },
   full: { feed: { shape: 'full', head: 1010, photo: { x: 0, y: 0, w: 1080, h: 1350 }, sub: 0, row: null, name: 1262, top: 78 }, story: { shape: 'full', head: 1380, photo: { x: 0, y: 0, w: 1080, h: 1920 }, sub: 0, row: null, name: 1650, top: 250 } } };
-const layoutOf = (spec: Spec): Lay => LAYOUTS[layoutName(spec.seed ?? '', spec.festival)][spec.format === 'feed' ? 'feed' : 'story'];
+const layoutOf = (spec: Spec): Lay => LAYOUTS[layoutName(spec.seed ?? '', spec.festival, spec.avoid)][spec.format === 'feed' ? 'feed' : 'story'];
 /** The outline of the photo, made `g` pixels bigger all round (used for the picture's mask, its gold borders and its shadow). */
 function outline(l: Lay, g = 0): string {
   const { x: x0, y: y0, w: w0, h: h0 } = l.photo, x = x0 - g, y = y0 - g, w = w0 + 2 * g, h = h0 + 2 * g, r = 34 + g, t = w / 2;
@@ -125,30 +127,37 @@ const body = z.object({ festival: z.enum(FESTIVAL_IDS).default('diwali'), look: 
 export async function designRoutes(s: FastifyInstance, db: Db, env: Record<string, string | undefined>) {
   const user = <T>(r: FastifyRequest, fn: Parameters<typeof db.asUser<T>>[1]) => db.asUser<T>(r.session.userId, fn, false);
   const gone = () => new Problem(404, 'We could not find that, or you do not have access to it.'), id = z.object({ id: z.uuid() });
-  const orgRow = async (r: FastifyRequest, org: string) => { const [b] = await user(r, q => q('select name, tagline, theme_colour, status from organizations where id = $1', [org])); if (!b) throw gone(); return b as { name: string; tagline: string | null; theme_colour: string | null; status: string }; };
+  const orgRow = async (r: FastifyRequest, org: string) => { const [b] = await user(r, q => q('select name, tagline, theme_colour, status, timezone from organizations where id = $1', [org])); if (!b) throw gone(); return b as { name: string; tagline: string | null; theme_colour: string | null; status: string; timezone: string }; };
   // Reads the business and the chosen photo as the signed-in customer (row security), then fetches the file bytes.
   const load = async (r: FastifyRequest, org: string, b: z.infer<typeof body>) => {
     const biz = await orgRow(r, org), [asset] = await user(r, q => q(`select id from media_assets where id = $1 and organization_id = $2 and media_type = 'image' and status = 'ready'`, [b.media_id, org]));
     if (!asset) throw new Problem(400, 'Please choose a photo from your Media first.');
     const [blob] = await db.asService(x => x<{ data: Buffer }>('select data from private.media_blobs where asset_id = $1 and organization_id = $2', [b.media_id, org])); if (!blob) throw gone();
-    return { biz, photo: blob.data };
+    return { biz, photo: blob.data, taste: await user(r, q => loadTaste(q, org)) };
   };
-  const spec = (b: z.infer<typeof body>, biz: { name: string; tagline: string | null; theme_colour: string | null }): Spec => ({ festival: b.festival, look: b.look, format: b.format, subline: cleanText(biz.tagline ?? ''), name: cleanText(biz.name), brand: isHex(biz.theme_colour) ? biz.theme_colour : null, seed: `${biz.name}|${biz.theme_colour ?? ''}` });
+  const spec = (b: z.infer<typeof body>, biz: { name: string; tagline: string | null; theme_colour: string | null }, taste: Taste): Spec => ({ avoid: avoidLayouts(taste), festival: b.festival, look: b.look, format: b.format, subline: cleanText(biz.tagline ?? ''), name: cleanText(biz.name), brand: isHex(biz.theme_colour) ? biz.theme_colour : null, seed: `${biz.name}|${biz.theme_colour ?? ''}` });
 
   // What the design screen shows: the festivals, the three colour looks in this business's own colour, and the words that will be added.
-  s.get('/api/businesses/:id/designs/options', async r => { const { id: o } = id.parse(r.params), biz = await orgRow(r, o), brand = isHex(biz.theme_colour) ? biz.theme_colour : null;
-    return { name: biz.name, tagline: biz.tagline, theme_colour: brand, sizes: SIZE_INFO, size_for_post: SIZE_FOR_POST, festivals: FESTIVALS.map(f => ({ id: f.id, label: f.label, greeting: f.greeting, layout: layoutName(`${biz.name}|${biz.theme_colour ?? ''}`, f.id), swatch: palette(f.id, 'classic', brand).bg2 })), looks: Object.fromEntries(LOOKS.map(l => [l, palette('diwali', l, brand).bg2])) }; });
+  s.get('/api/businesses/:id/designs/options', async r => { const { id: o } = id.parse(r.params), biz = await orgRow(r, o), brand = isHex(biz.theme_colour) ? biz.theme_colour : null, taste = await user(r, q => loadTaste(q, o)), avoid = avoidLayouts(taste), seed = `${biz.name}|${biz.theme_colour ?? ''}`;
+    // The look to start on is the one this business likes best (LRN-2). Looks it has said to avoid are marked.
+    return { name: biz.name, tagline: biz.tagline, theme_colour: brand, sizes: SIZE_INFO, size_for_post: SIZE_FOR_POST, suggested_look: suggestLook(taste), avoid_looks: LOOKS.filter(l => taste.rows.some(x => x.trait === 'look:' + l && x.rule === 'avoid')), liked_looks: LOOKS.filter(l => taste.rows.some(x => x.trait === 'look:' + l && x.likes > x.dislikes)),
+      festivals: FESTIVALS.map(f => ({ id: f.id, label: f.label, greeting: f.greeting, layout: layoutName(seed, f.id, avoid), swatch: palette(f.id, 'classic', brand).bg2 })), looks: Object.fromEntries(LOOKS.map(l => [l, palette('diwali', l, brand).bg2])) }; });
+
+  // Festivals coming up, counted from today's real date in the business's own time zone, in any year (FCL-1). Nothing is posted or made by itself.
+  s.get('/api/businesses/:id/festivals/upcoming', async r => { const { id: o } = id.parse(r.params), q = z.object({ days: z.coerce.number().int().min(1).max(400).default(60) }).parse(r.query), biz = await orgRow(r, o), brand = isHex(biz.theme_colour) ? biz.theme_colour : null, today = todayIn(biz.timezone), seed = `${biz.name}|${biz.theme_colour ?? ''}`, avoid = avoidLayouts(await user(r, q => loadTaste(q, o)));
+    return { today, days: q.days, items: upcomingFestivals(today, q.days).map(f => ({ ...f, label: festival(f.id).label, greeting: festival(f.id).greeting, layout: layoutName(seed, f.id, avoid), swatch: palette(f.id, 'classic', brand).bg2 })) }; });
 
   // A small picture to look at while choosing. Nothing is saved and nothing is used from the AI allowance.
   s.post('/api/businesses/:id/designs/preview', { config: { rateLimit: { max: 40, timeWindow: '1 minute' } } }, async r => {
-    const { id: o } = id.parse(r.params), b = body.parse(r.body), { biz, photo } = await load(r, o, b);
-    const jpg = await renderDesign({ ...spec(b, biz), format: b.format === 'feed' ? 'feed' : 'story' }, photo, { width: 540, quality: 72 }); return { image: 'data:image/jpeg;base64,' + jpg.toString('base64') }; });
+    const { id: o } = id.parse(r.params), b = body.parse(r.body), { biz, photo, taste } = await load(r, o, b);
+    const jpg = await renderDesign({ ...spec(b, biz, taste), format: b.format === 'feed' ? 'feed' : 'story' }, photo, { width: 540, quality: 72 }); return { image: 'data:image/jpeg;base64,' + jpg.toString('base64') }; });
 
   // Saves the finished design in the business's Media, ready to attach to a post.
   s.post('/api/businesses/:id/designs', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async r => {
-    const { id: o } = id.parse(r.params), b = body.parse(r.body), { biz, photo } = await load(r, o, b);
+    const { id: o } = id.parse(r.params), b = body.parse(r.body), { biz, photo, taste } = await load(r, o, b);
     if (biz.status !== 'active') throw new Problem(403, 'This business is on hold, so files cannot be added right now.');
     const used = await user(r, async q => Number((await q('select coalesce(sum(bytes),0) b from media_assets where organization_id = $1', [o]))[0].b));
-    const p = await processUpload(b.format === 'reel' ? await renderReel(spec(b, biz), photo) : await renderDesign(spec(b, biz), photo)); if (used + p.data.length > storageCap(env)) throw new Problem(413, 'Your storage is full. Please delete files you no longer need.');
-    return saveLibraryAsset(db, o, p, `${SIZE_INFO[b.format].label} design: ${festival(b.festival).greeting}`.slice(0, 120)); });
+    const p = await processUpload(b.format === 'reel' ? await renderReel(spec(b, biz, taste), photo) : await renderDesign(spec(b, biz, taste), photo)); if (used + p.data.length > storageCap(env)) throw new Problem(413, 'Your storage is full. Please delete files you no longer need.');
+    const sp = spec(b, biz, taste);
+    return saveLibraryAsset(db, o, p, `${SIZE_INFO[b.format].label} design: ${festival(b.festival).greeting}`.slice(0, 120), { festival: b.festival, look: b.look, layout: layoutName(sp.seed ?? '', b.festival, sp.avoid), format: b.format }); });
 }

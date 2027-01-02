@@ -193,6 +193,36 @@ select public.post_now(:'pn', 1, :'acc1') as pnr \gset
 select t.ok(:'pnr' = 'scheduled' and (select status = 'scheduled' and social_account_id = :'acc1' and scheduled_at <= now() from content_items where id = :'pn'),'Post now links the account and queues exactly that post');
 select t.throws(format($$select public.post_now(%L, 1, %L)$$, :'pn', :'acc1'),'It cannot be queued twice');
 reset role; delete from content_items where id = :'pn';
+-- Learning likes and dislikes (migration 0019)
+insert into media_assets(id,organization_id,purpose,media_type,storage_key,mime,bytes,sha256,status,width,height,design_meta) values
+  ('f1000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000001','library','image','k/d1','image/jpeg',10,'d1','ready',1080,1350,'{"festival":"diwali","look":"night","layout":"arch","format":"feed"}');
+select t.item('a0000000-0000-0000-0000-000000000001', now()+interval '5 day') as l1 \gset
+select t.item('a0000000-0000-0000-0000-000000000001', now()+interval '6 day') as l2 \gset
+select t.item('a0000000-0000-0000-0000-000000000001', now()+interval '7 day') as l3 \gset
+set role authenticated; set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
+select public.set_content_media(:'l1', 1, '{f1000000-0000-0000-0000-000000000001}') as lv1 \gset
+select public.set_content_media(:'l2', 1, '{f1000000-0000-0000-0000-000000000001}') as lv2 \gset
+select public.reject_content(:'l1', 'design_style', null); select public.reject_content(:'l2', 'wrong_time', null);
+select t.ok((select dislikes = 1 and likes = 0 from taste_signals where organization_id = 'a0000000-0000-0000-0000-000000000001' and trait = 'look:night') and (select dislikes = 1 from taste_signals where trait = 'layout:arch' and organization_id = 'a0000000-0000-0000-0000-000000000001') and not exists (select 1 from taste_signals where trait like 'format:%' and dislikes > 0 and organization_id = 'a0000000-0000-0000-0000-000000000001'),'A design reason counts against the look and layout only; a timing reason counts against nothing');
+select t.throws($$select public.set_taste_rule('a0000000-0000-0000-0000-000000000001','look:night','avoid')$$,'One rejection alone cannot become a rule');
+select t.throws($$insert into taste_signals(organization_id, trait) values ('a0000000-0000-0000-0000-000000000001','look:x_y')$$,'Customers cannot write what was learned');
+select t.throws($$insert into taste_rules(organization_id, trait, mode) values ('a0000000-0000-0000-0000-000000000001','look:night','avoid')$$,'Customers cannot write rules directly');
+select public.set_content_media(:'l3', 1, '{f1000000-0000-0000-0000-000000000001}') as lv3 \gset
+select public.reject_content(:'l3', 'design_style', null);
+select public.set_taste_rule('a0000000-0000-0000-0000-000000000001','look:night','avoid');
+select t.ok((select mode = 'avoid' from taste_rules where trait = 'look:night' and organization_id = 'a0000000-0000-0000-0000-000000000001'),'After two dislikes and no likes, the customer can accept a rule');
+set request.jwt.claim.sub='00000000-0000-0000-0000-000000000002';
+select t.ok(not exists (select 1 from taste_signals where organization_id = 'a0000000-0000-0000-0000-000000000001') and not exists (select 1 from taste_rules where organization_id = 'a0000000-0000-0000-0000-000000000001'),'Another agency sees none of this business''s learning');
+select t.throws($$select public.set_taste_rule('a0000000-0000-0000-0000-000000000001','look:night','avoid')$$,'Another agency cannot accept a rule');
+select t.throws($$select public.forget_taste('a0000000-0000-0000-0000-000000000001', null)$$,'Another agency cannot forget this business''s learning');
+select t.throws($$select public.remove_taste_rule('a0000000-0000-0000-0000-000000000001','look:night')$$,'Another agency cannot remove a rule');
+set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
+select public.forget_taste('a0000000-0000-0000-0000-000000000001','look:night');
+select t.ok(not exists (select 1 from taste_signals where trait = 'look:night' and organization_id = 'a0000000-0000-0000-0000-000000000001') and not exists (select 1 from taste_rules where trait = 'look:night' and organization_id = 'a0000000-0000-0000-0000-000000000001'),'Forgetting an item deletes it and its rule');
+select public.forget_taste('a0000000-0000-0000-0000-000000000001');
+select t.ok(not exists (select 1 from taste_signals where organization_id = 'a0000000-0000-0000-0000-000000000001'),'Forgetting everything deletes everything');
+reset role; delete from content_items where id in (:'l1',:'l2',:'l3'); delete from media_assets where id::text like 'f1000000-%';
+
 -- set-up for the parallel test in run.sh
 delete from spend_budgets; delete from usage_ledger; update usage_allowances set used=0,reserved=0,limit_qty=5;
 \echo

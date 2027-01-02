@@ -79,3 +79,10 @@ test('DSN-8: each business gets its own order of four layouts, so two businesses
   for (const l of LAYOUT_NAMES) { const sd = seeds.find(x => FESTIVAL_IDS.some(f => layoutName(x, f) === l))!; const f = FESTIVAL_IDS.find(f => layoutName(sd, f) === l)!; for (const format of ['feed', 'story'] as const) { const m = await sharp(await renderDesign({ festival: f, look: 'classic', format, subline: 'Tag', name: 'X', brand: null, seed: sd }, photo, { width: 300 })).metadata(); assert.equal(m.height, format === 'feed' ? 375 : 533, l); } }
   const o = (await call(amy, 'GET', `/api/businesses/${amyOrg}/designs/options`)).json(); assert.ok(o.festivals.every((f: any) => LAYOUT_NAMES.includes(f.layout)));
 });
+test('FCL-1: the upcoming list counts from today\'s real date in the business\'s time zone and is private to the business', async () => {
+  const r = await call(amy, 'GET', `/api/businesses/${amyOrg}/festivals/upcoming?days=400`); assert.equal(r.statusCode, 200); const b = r.json();
+  assert.match(b.today, /^\d{4}-\d{2}-\d{2}$/); assert.ok(Math.abs(Date.parse(b.today) - Date.now()) < 2 * 86400000, 'today is the real date'); assert.ok(b.items.length >= 14, 'a whole year of festivals: ' + b.items.length);
+  assert.ok(b.items.every((f: any) => f.date >= b.today && f.in_days >= 0 && FESTIVAL_IDS.includes(f.id) && f.greeting.startsWith('') && LAYOUT_NAMES.includes(f.layout))); assert.deepEqual(b.items.map((f: any) => f.date), [...b.items.map((f: any) => f.date)].sort());
+  assert.equal((await call(amy, 'GET', `/api/businesses/${amyOrg}/festivals/upcoming?days=9999`)).statusCode, 400);
+  assert.equal((await call(bob, 'GET', `/api/businesses/${amyOrg}/festivals/upcoming`)).statusCode, 404);
+});

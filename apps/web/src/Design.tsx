@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'; import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react'; import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from './api.ts'; import { Thumb } from './Media.tsx'; import { Loading, Problem, useAction, useApi } from './ui.tsx'; import { w } from './words.ts';
 const KIND: Record<string, string> = { feed: 'image', story: 'story', reel: 'reel' };   // the post type that goes with each size
 /** Festival design (NAT-2): a photo from Media inside a festive frame. The business name and tagline are read from the business, never typed here. */
 export function Design({ id }: { id: string }) {
   const t = w.design, go = useNavigate(), a = useAction(), { data: media, error, reload } = useApi(`/businesses/${id}/media`), { data: opt } = useApi(`/businesses/${id}/designs/options`);
-  const [pick, setPick] = useState(''), [fest, setFest] = useState('diwali'), [look, setLook] = useState('classic'), [format, setFormat] = useState('feed'), [img, setImg] = useState(''), [wait, setWait] = useState(false), [perr, setPerr] = useState(''), seq = useRef(0);
+  const [pick, setPick] = useState(''), [params] = useSearchParams(), [fest, setFest] = useState(params.get('festival') ?? 'diwali'), [look, setLook] = useState('classic'), [format, setFormat] = useState('feed'), [img, setImg] = useState(''), [wait, setWait] = useState(false), [perr, setPerr] = useState(''), seq = useRef(0);
   const photos = (media?.items ?? []).filter((m: any) => m.media_type === 'image' && !/^(Post|Story|Reel) design:/.test(m.original_name ?? ''));
   useEffect(() => { if (!pick && photos[0]) setPick(photos[0].id); }, [photos.length]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

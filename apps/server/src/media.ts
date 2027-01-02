@@ -93,13 +93,13 @@ export async function mediaPublicRoutes(app: FastifyInstance, cfg: Config, db: D
 /** The most a business may keep in its library. */
 export const storageCap = (env: Record<string, string | undefined>) => Number(env.MEDIA_LIMIT_MB) > 0 ? Number(env.MEDIA_LIMIT_MB) * 1024 * 1024 : LIMITS.storage;
 /** Keeps one processed picture or video in a business's library. The same picture twice is kept once. */
-export async function saveLibraryAsset(db: Db, org: string, p: Processed, name: string | null) {
+export async function saveLibraryAsset(db: Db, org: string, p: Processed, name: string | null, design: Record<string, string> | null = null) {
   const sha = createHash('sha256').update(p.data).digest('hex');
   return db.asService(async x => {
-    const [dup] = await x<{ id: string }>(`select id from media_assets where organization_id = $1 and sha256 = $2 and purpose = 'library'`, [org, sha]); if (dup) return { id: dup.id, duplicate: true };
+    const [dup] = await x<{ id: string }>(`select id from media_assets where organization_id = $1 and sha256 = $2 and purpose = 'library'`, [org, sha]); if (dup) { if (design) await x(`update media_assets set design_meta = coalesce(design_meta, $2::jsonb) where id = $1`, [dup.id, JSON.stringify(design)]); return { id: dup.id, duplicate: true }; }
     const aid = randomUUID();
-    await x(`insert into media_assets(id, organization_id, purpose, media_type, storage_key, mime, bytes, width, height, duration_ms, sha256, status, original_name, rights_confirmed)
-      values ($1, $2, 'library', $3, $4, $5, $6, $7, $8, $9, $10, 'ready', $11, true)`, [aid, org, p.media_type, `db/${org}/${aid}`, p.mime, p.data.length, p.width, p.height, p.duration_ms, sha, name]);
+    await x(`insert into media_assets(id, organization_id, purpose, media_type, storage_key, mime, bytes, width, height, duration_ms, sha256, status, original_name, rights_confirmed, design_meta)
+      values ($1, $2, 'library', $3, $4, $5, $6, $7, $8, $9, $10, 'ready', $11, true, $12::jsonb)`, [aid, org, p.media_type, `db/${org}/${aid}`, p.mime, p.data.length, p.width, p.height, p.duration_ms, sha, name, design ? JSON.stringify(design) : null]);
     await x('insert into private.media_blobs(asset_id, organization_id, data) values ($1, $2, $3)', [aid, org, p.data]);
     return { id: aid, duplicate: false }; });
 }

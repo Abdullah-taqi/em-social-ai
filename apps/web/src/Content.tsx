@@ -15,12 +15,21 @@ const useTz = (id: string) => { const { data } = useApi(`/businesses/${id}`); re
 export function Content({ id, sub }: { id: string; sub?: string }) {
   return sub === 'design' ? <Design id={id} /> : sub === 'new' ? <Write id={id} /> : sub ? <Review id={id} cid={sub} /> : <List id={id} />;
 }
+/** Festivals in the next 60 days, from the real calendar. One tap opens the design screen with that festival chosen (FCL-1). */
+function Upcoming({ id }: { id: string }) {
+  const { data } = useApi<any>(`/businesses/${id}/festivals/upcoming?days=60`), t = w.upcoming; if (!data?.items?.length) return null;
+  const when = (d: string, n: number) => n === 0 ? t.today : n === 1 ? t.tomorrow : t.inDays(n), nice = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return <section className="card grid gap-3" aria-label={t.title}><div><h2>{t.title}</h2><p className="text-quiet">{t.line}</p></div>
+    <ul className="grid gap-2 sm:grid-cols-2">{data.items.map((f: any) => <li key={f.id + f.date} className="flex items-center justify-between gap-3 rounded-lg border border-line p-3"><div className="flex items-center gap-3"><span className="inline-block size-8 shrink-0 rounded-full border border-line" style={{ background: f.swatch }} aria-hidden /><div><div className="font-medium">{f.label}</div><div className="text-quiet">{nice(f.date)} · {when(f.date, f.in_days)}{f.how === 'moon' ? ' · ' + t.checkMoon : ''}</div></div></div><Link className="btn" to={`/b/${id}/content/design?festival=${f.id}`}>{t.make}</Link></li>)}</ul>
+    <p className="text-quiet">{t.note}</p></section>;
+}
 function List({ id }: { id: string }) {
   const [filter, setFilter] = useState<'waiting' | 'all'>('waiting'), [picked, setPicked] = useState<string[]>([]), [note, setNote] = useState(''), a = useAction(), tz = useTz(id);
   const { data, error, reload } = useApi<any[]>(`/businesses/${id}/content?filter=${filter}`), t = w.content; if (!data || !tz) return <Loading error={error} retry={reload} />;
   const approve = () => a.run(async () => { const r = await api('/content/approve', 'POST', { items: data.filter(c => picked.includes(c.id)).map(c => ({ id: c.id, version: c.current_version })) });
     setNote(`${r.approved.length} ${t.approvedN}${r.skipped ? `, ${r.skipped} ${t.changedN}` : ''}`); setPicked([]); reload(); });
   return <><div className="flex flex-wrap items-center justify-between gap-3"><h1>{t.title}</h1><Link className="btn btn-main" to={`/b/${id}/content/new`}>{t.write}</Link></div>
+    <Upcoming id={id} />
     <div className="flex gap-2" role="tablist">{(['waiting', 'all'] as const).map(k => <button key={k} role="tab" aria-selected={filter === k} className={`btn ${filter === k ? 'btn-main' : ''}`} onClick={() => { setFilter(k); setPicked([]); setNote(''); }}>{k === 'waiting' ? t.waitingTab : t.allTab}</button>)}</div>
     {data.some(c => c.status === 'pending_approval' && !c.social_account_id) && <p className="rounded-lg bg-brand-soft px-4 py-3">{t.approveNote}</p>}
     {note && <p role="status" className="rounded-lg bg-brand-soft px-4 py-3 font-semibold">{note}</p>}<Problem error={a.error} />
