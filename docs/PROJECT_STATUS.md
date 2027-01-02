@@ -238,3 +238,4 @@ Checks: typecheck clean, full test run, test:db, check-docs and build are run be
 - The post page now has a Download link under each picture. Posting to Instagram still goes through Approve, then Post now or Schedule, so nothing posts without the customer's own tap.
 - Contact line near the bottom border now sits on a small patch so the frame line does not cut through it.
 - Not checked: real AI call (no key yet), phone layout, live site.
+- Suggest a post now shows the same large live preview as the festival design screen (sticky on wide screens, first on phones), with colour and look choices and the waiting spinner; the button waits until the preview is ready (DSN-12, DSN-9).
