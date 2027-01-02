@@ -24,14 +24,14 @@ export function SignIn({ note }: { note?: string }) {
     {auth.isLocal() && <p className="text-sm text-quiet">{t.local}</p>}</Frame>;
 }
 export function NewPassword() { const a = useAction(); return <Frame><h1>{w.auth.newPass}</h1><form className="grid gap-4" onSubmit={e => { const v = vals(e); a.run(() => auth.newPassword(v.password)); }}><Field label={w.auth.password} name="password" type="password" minLength={8} required hint={w.auth.hint} autoComplete="new-password" /><Problem error={a.error} /><button className="btn btn-main" disabled={a.busy}>{w.auth.save}</button></form></Frame>; }
-export function CreateBusiness({ done }: { done: (id: string) => void }) {
+export function CreateBusiness({ done, canSample = false }: { done: (id: string) => void; canSample?: boolean }) {
   const a = useAction(), t = w.create;
   return <div className="max-w-lg"><h1>{t.title}</h1><p className="mt-2 text-quiet">{t.line}</p><form className="card mt-6 grid gap-5" onSubmit={e => { const v = vals(e); a.run(async () => done((await api('/businesses', 'POST', { ...v, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone })).id)); }}>
     <Field label={t.name} name="name" required maxLength={120} bad={a.bad('name')} /><Field label={t.products} hint={t.productsEg} name="products" required maxLength={500} bad={a.bad('products')} />
     <div className="grid gap-5 sm:grid-cols-2"><Field label={t.region} name="region" required maxLength={120} /><Field label={t.country} name="country" required maxLength={80} defaultValue="India" /></div>
     <Field label={t.goal}>{id => <select id={id} name="goal" required defaultValue="enquiries">{Object.entries(w.goals).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}</Field>
     <Problem error={a.error} /><button className="btn btn-main" disabled={a.busy}>{t.go}</button></form>
-    <div className="card mt-6 grid gap-2"><h2>{w.sample.try}</h2><p className="text-quiet">{w.sample.tryLine}</p><button className="btn justify-self-start" disabled={a.busy} onClick={() => a.run(async () => done((await api('/sample', 'POST')).id))}>{a.busy ? w.sample.making : w.sample.try}</button></div></div>;
+    {canSample && <div className="card mt-6 grid gap-2"><h2>{w.sample.try}</h2><p className="text-quiet">{w.sample.tryLine}</p><button className="btn justify-self-start" disabled={a.busy} onClick={() => a.run(async () => done((await api('/sample', 'POST')).id))}>{a.busy ? w.sample.making : w.sample.try}</button></div>}</div>;
 }
 /** Opened from a Super Admin invitation link. Works only for the invited email, once (ADM-11, ADM-12). */
 export function AdminInvite({ signedIn, done }: { signedIn: boolean; done: () => void }) {
