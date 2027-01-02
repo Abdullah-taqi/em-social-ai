@@ -1,0 +1,34 @@
+// The week (WK-16, WK-17): make the coming week in one tap, then approve it in one review. Nothing posts until the customer taps approve.
+import { useMemo, useState } from 'react'; import { Link } from 'react-router-dom';
+import { api } from './api.ts'; import { Thumb } from './Media.tsx'; import { Icon, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts';
+const day = (iso: string, tz: string) => new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz }).format(new Date(iso));
+const dayKey = (iso: string, tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(iso));
+const clock = (iso: string, tz: string) => new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: tz }).format(new Date(iso));
+const range = (start: string) => { const a = new Date(start + 'T00:00:00Z'), b = new Date(a.getTime() + 6 * 864e5), f = (d: Date) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(d); return `${f(a)} to ${f(b)}`; };
+
+export function Week({ id }: { id: string }) {
+  const { data: d, error, reload } = useApi(`/businesses/${id}/week`), a = useAction(), t = w.week, [off, setOff] = useState<Set<string>>(new Set()), [result, setResult] = useState<any>(null);
+  const groups = useMemo(() => { const m = new Map<string, any[]>(); for (const i of d?.cycle?.items ?? []) { const k = dayKey(i.scheduled_at, d.timezone); m.set(k, [...(m.get(k) ?? []), i]); } return [...m.entries()]; }, [d]);
+  if (!d) return <Loading error={error} retry={reload} />;
+  const waiting = (d.cycle?.items ?? []).filter((i: any) => i.status === 'pending_approval'), chosen = waiting.filter((i: any) => !off.has(i.id)), tz = d.timezone;
+  const blocker = d.demo ? t.demo : !d.plan_saved ? [t.needPlan, `/b/${id}/setup?step=3`, t.goPlan] : !d.account ? [t.needInstagram, `/b/${id}/setup?step=4`, t.goInstagram] : !d.photos ? [t.needPhotos, `/b/${id}/media`, t.goPhotos] : null;
+  const make = () => a.run(() => api(`/businesses/${id}/week`, 'POST')).then(ok => ok && reload());
+  const approve = () => a.run(async () => { setResult(await api(`/businesses/${id}/week/approve`, 'POST', { cycle: d.cycle.id, items: chosen.map((i: any) => ({ id: i.id, version: i.current_version })) })); }).then(ok => ok && reload());
+  const skip = (cid: string) => a.run(() => api(`/content/${cid}/reject`, 'POST', { reason: 'other', note: '' })).then(ok => ok && reload());
+  return <><div><h1>{t.title}</h1><p className="mt-1 text-quiet">{t.line(range(d.week_start))}</p></div><Problem error={a.error} />
+    {!d.cycle ? <section className="hero rise rounded-[1.75rem] p-6 sm:p-10"><div className="grid max-w-xl gap-4"><h2 className="font-head text-2xl font-extrabold sm:text-3xl">{t.makeTitle}</h2>
+      <p className="text-white/85">{d.plan ? t.makeLine(d.plan.feed, d.plan.reels, d.plan.stories) : t.makeLine0}</p>
+      {Array.isArray(blocker) ? <div className="grid gap-3"><p className="rounded-xl bg-white/15 px-4 py-3 font-semibold">{blocker[0]}</p><Link to={blocker[1]} className="btn w-fit border-transparent text-brand">{blocker[2]}</Link></div> : blocker ? <p className="rounded-xl bg-white/15 px-4 py-3 font-semibold">{blocker}</p> :
+        <div className="grid gap-3"><button className="btn w-fit border-transparent px-6 text-brand" disabled={a.busy} onClick={make}>{a.busy ? <span className="spin" aria-hidden /> : <Icon name="spark" className="size-5" />}{a.busy ? t.making : t.make}</button><p className="text-sm text-white/75">{t.safe}</p></div>}</div></section> :
+    <>{result && <section role="status" className="card grid gap-1 bg-good-soft"><h2>{t.doneTitle}</h2><p>{t.done(result.scheduled, result.waiting.length)}</p>{result.waiting.some((x: any) => x.why === 'paused') && <p className="font-semibold text-warn">{t.paused}</p>}{result.changed > 0 && <p>{t.changed}</p>}</section>}
+      {d.plan?.reels > 0 && !d.videos && <section className="card bg-warn-soft text-warn"><p><b>{t.noVideoTitle}</b> {t.noVideoLine}</p><Link className="link" to={`/b/${id}/media`}>{t.goPhotos}</Link></section>}
+      {d.festivals.length > 0 && <section className="card flex flex-wrap items-center gap-x-4 gap-y-2 bg-brand-soft"><Icon name="calendar" className="size-6 text-brand" /><p className="min-w-0 flex-1 basis-64"><b>{t.festivalsTitle}</b> {d.festivals.map((f: any) => `${f.label} (${new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(f.date + 'T00:00:00Z'))})`).join(', ')}. {t.festivalsLine}</p><Link className="btn" to={`/b/${id}/content/designs`}>{t.festivalsGo}</Link></section>}
+      {groups.map(([k, items]) => <section key={k} className="grid gap-2"><h2 className="text-quiet">{day(items[0].scheduled_at, tz)}</h2><ul className="grid gap-2">{items.map((i: any) => { const open = i.status === 'pending_approval', on = open && !off.has(i.id);
+        return <li key={i.id} className={'card flex items-center gap-3 p-3 transition-opacity sm:gap-4 sm:p-4 ' + (open && !on ? 'opacity-55' : '')}>
+          {open && <input type="checkbox" className="size-5 shrink-0" checked={on} aria-label={t.include} onChange={() => setOff(s => { const n = new Set(s); n.has(i.id) ? n.delete(i.id) : n.add(i.id); return n; })} />}
+          {i.thumb ? <Thumb m={i.thumb} className="size-16 shrink-0 rounded-xl sm:size-20" /> : <span className="grid size-16 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand sm:size-20"><Icon name="media" className="size-7" /></span>}
+          <div className="grid min-w-0 flex-1 gap-1"><div className="flex flex-wrap items-center gap-2"><b>{clock(i.scheduled_at, tz)}</b><Tag>{w.kind[i.format]}</Tag>{i.status === 'scheduled' && <Tag tone="good">{w.status.scheduled}</Tag>}{i.status === 'approved' && <Tag tone="warn">{w.status.approved}</Tag>}{i.status === 'rejected' && <Tag>{w.status.rejected}</Tag>}</div>
+            <p className="line-clamp-2 break-words text-quiet">{i.hook || i.caption || t.noWords}</p></div>
+          <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row"><Link className="btn min-h-9 px-3 py-1" to={`/b/${id}/content/${i.id}`}>{t.change}</Link>{open && <button className="btn btn-bad min-h-9 px-3 py-1" disabled={a.busy} onClick={() => skip(i.id)}>{t.skip}</button>}</div></li>; })}</ul></section>)}
+      {waiting.length > 0 ? <div className="sticky bottom-24 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white/95 p-3 shadow-lift backdrop-blur md:bottom-4"><p className="px-2 font-semibold">{t.count(chosen.length, waiting.length)}</p><button className="btn btn-main px-6" disabled={a.busy || !chosen.length} onClick={approve}>{a.busy ? <span className="spin" aria-hidden /> : <Icon name="check" className="size-5" />}{t.approve(chosen.length)}</button></div> : <p className="text-quiet">{t.allDone}</p>}</>}</>;
+}

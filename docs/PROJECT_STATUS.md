@@ -248,3 +248,9 @@ Checks: typecheck clean, full test run, test:db, check-docs and build are run be
 - Side panel is now fixed to the screen edge, so it never shows white when the page is pulled past its top or bottom, and the open/close button is no longer cut off. Photos page redesigned (upload box, storage bar, photo tiles).
 - Inside-page redesign step 2 (UX-18): post page has a large picture preview with Download beside the words and the action buttons; the post list shows each post's first picture (new `thumb` field on the list, temporary link, images only); My brand form is split into four headed sections.
 - Still to do: Calendar, Setup and Settings inner polish; check on a real phone.
+
+## Make my week and one weekly review (2 January 2027; WK-16, WK-17)
+- New tab Posts > This week. One tap ("Make my week") makes the coming Monday-to-Sunday drafts from the saved plan, with the customer's raw photos attached, all waiting for approval. One review screen shows the week by day; change or skip any post; "Approve and schedule N" approves the chosen ones and schedules them by the normal rules.
+- Migration 0023 (`start_week`, `add_to_week`). No post is linked to an account until it is scheduled; nothing posts by itself. Tests use mocks only (labelled); no real Instagram post.
+- Words come from the customer's photo note or business summary until the AI key is added. Reels are skipped when there is no video. Festival pictures stay in Designs.
+- Not done: making the week automatically on the review day (needs a scheduler path that is not a customer), AI captions per post, swapping a photo inside the review screen (use Change), Instagram connect returning into Setup.

@@ -175,6 +175,8 @@ Target: under 10 minutes to set up, first preview within 5 minutes after. Saves 
 | WK-12 | If the deadline passes, send one reminder. Unapproved posts whose time passes are offered new times. | Beta |
 | WK-13 | Collects results and feeds them into the next cycle. The cost of every weekly cycle is recorded. | Beta |
 | WK-15 | **One review a week for the whole week.** The customer reviews and approves the entire week's posts in a single sitting, on a review day they choose (default Sunday, 6 pm, for the week ahead). No daily approvals. **Owner decision, 2 January 2027.** | Beta |
+| WK-16 | **Make my week.** One tap makes the coming Monday-to-Sunday week of drafts from the weekly plan (posts, Reels and Stories on the chosen days, at set times, never in the past). Each draft gets one of the customer's own raw photos, the least used first, and is sent for approval. Reels are made only when a video exists. Words come from the customer's own photo note or business summary until AI writing is on; nothing is invented. The same week is made once. Drafts are not linked to an Instagram account and nothing is posted. **Owner request, 2 January 2027.** | Beta |
+| WK-17 | **One review a week.** The week is shown day by day with picture, time and words. The customer can change or skip any post and then approve all that are chosen in one tap. Approving schedules each post through the same rules as Schedule (connected account, posting not paused, time in the future). A post that cannot be scheduled stays approved and is reported. A post edited while the customer was looking is not approved. | Beta |
 | WK-14 | When other platforms arrive, one weekly plan produces a version for each, approved separately or together. | Later |
 
 ---

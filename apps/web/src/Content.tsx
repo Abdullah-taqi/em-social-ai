@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'; import { Link, useNavigate, useSearchParams } from 'react-router-dom'; import { Calendar } from './Calendar.tsx'; import { Design } from './Design.tsx'; import { Designs } from './Designs.tsx'; import { Suggest } from './Suggest.tsx';
+import { useEffect, useState, type FormEvent } from 'react'; import { Link, useNavigate, useSearchParams } from 'react-router-dom'; import { Calendar } from './Calendar.tsx'; import { Design } from './Design.tsx'; import { Week } from './Week.tsx'; import { Designs } from './Designs.tsx'; import { Suggest } from './Suggest.tsx';
 import { api } from './api.ts'; import { Attach, Thumb } from './Media.tsx'; import { Field, Icon, Loading, Problem, Tag, useAction, useApi } from './ui.tsx'; import { w } from './words.ts';
 const TONE: Record<string, 'good' | 'warn' | 'bad' | 'plain'> = { approved: 'good', scheduled: 'good', published: 'good', pending_approval: 'warn', needs_review: 'warn', failed: 'bad', rejected: 'bad' };
 const fmt = (iso: string | null, tz: string) => iso ? new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: tz }).format(new Date(iso)) : w.content.noTime;
@@ -14,11 +14,11 @@ export const Card = ({ c, tz, to, extra }: { c: any; tz: string; to: string; ext
 const useTz = (id: string) => { const { data } = useApi(`/businesses/${id}`); return data?.timezone as string | undefined; };
 
 export function Content({ id, sub }: { id: string; sub?: string }) {
-  return sub === 'design' ? <Design id={id} /> : sub === 'new' ? <NewPost id={id} /> : sub === 'suggest' ? <Suggest id={id} /> : sub === 'designs' ? <><Tabs id={id} on="designs" /><Designs id={id} /></> : sub === 'calendar' ? <><Tabs id={id} on="calendar" /><Calendar id={id} /></> : sub ? <Review id={id} cid={sub} /> : <List id={id} />;
+  return sub === 'design' ? <Design id={id} /> : sub === 'new' ? <NewPost id={id} /> : sub === 'suggest' ? <Suggest id={id} /> : sub === 'week' ? <><Tabs id={id} on="week" /><Week id={id} /></> : sub === 'designs' ? <><Tabs id={id} on="designs" /><Designs id={id} /></> : sub === 'calendar' ? <><Tabs id={id} on="calendar" /><Calendar id={id} /></> : sub ? <Review id={id} cid={sub} /> : <List id={id} />;
 }
 /** Posts has two views, the list and the calendar (UX-10). */
-function Tabs({ id, on }: { id: string; on: 'list' | 'calendar' | 'designs' }) {
-  const t = w.content; return <div className="flex gap-2" role="tablist">{([['list', t.listTab, `/b/${id}/content`], ['calendar', t.calendarTab, `/b/${id}/content/calendar`], ['designs', t.designsTab, `/b/${id}/content/designs`]] as const).map(([k, label, to]) => <Link key={k} role="tab" aria-selected={on === k} to={to} className={`btn ${on === k ? 'btn-main' : ''}`}>{label}</Link>)}</div>;
+function Tabs({ id, on }: { id: string; on: 'week' | 'list' | 'calendar' | 'designs' }) {
+  const t = w.content; return <div className="flex gap-2" role="tablist">{([['week', t.weekTab, `/b/${id}/content/week`], ['list', t.listTab, `/b/${id}/content`], ['calendar', t.calendarTab, `/b/${id}/content/calendar`], ['designs', t.designsTab, `/b/${id}/content/designs`]] as const).map(([k, label, to]) => <Link key={k} role="tab" aria-selected={on === k} to={to} className={`btn ${on === k ? 'btn-main' : ''}`}>{label}</Link>)}</div>;
 }
 /** New post (UX-11): two big choices first. Coming from a photo, a festival design or a Today shortcut skips straight to writing. */
 function NewPost({ id }: { id: string }) {

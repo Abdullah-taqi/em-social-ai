@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import helmet from '@fastify/helmet'; import rateLimit from '@fastify/rate-limit'; import fastifyStatic from '@fastify/static';
 import { createHash, randomBytes } from 'node:crypto'; import { existsSync, readFileSync } from 'node:fs'; import { join } from 'node:path'; import { fileURLToPath } from 'node:url';
 import { z, ZodError } from 'zod';
-import { designRoutes } from './design.ts'; import { tasteRoutes } from './taste.ts'; import { planRoutes } from './plan.ts'; import { sampleRoutes } from './sample.ts'; import { aiRoutes, providerFromEnv, type AiProvider } from './ai.ts'; import { mediaPublicRoutes, mediaRoutes } from './media.ts'; import { makeAuth, type Session } from './auth.ts'; import type { Config } from './config.ts'; import type { Db } from './db.ts'; import { adminRoutes } from './admin.ts'; import { dbTokenStore, phase0Routes } from './phase0.ts'; import { contentRoutes } from './content.ts'; import { instagramRoutes } from './instagram.ts'; import type { CallbackHandler } from './callbacks.ts';
+import { designRoutes } from './design.ts'; import { tasteRoutes } from './taste.ts'; import { planRoutes } from './plan.ts'; import { weekRoutes } from './week.ts'; import { sampleRoutes } from './sample.ts'; import { aiRoutes, providerFromEnv, type AiProvider } from './ai.ts'; import { mediaPublicRoutes, mediaRoutes } from './media.ts'; import { makeAuth, type Session } from './auth.ts'; import type { Config } from './config.ts'; import type { Db } from './db.ts'; import { adminRoutes } from './admin.ts'; import { dbTokenStore, phase0Routes } from './phase0.ts'; import { contentRoutes } from './content.ts'; import { instagramRoutes } from './instagram.ts'; import type { CallbackHandler } from './callbacks.ts';
 
 declare module 'fastify' { interface FastifyRequest { session: Session } }
 export class Problem extends Error { status: number; code?: string; constructor(status: number, message: string, code?: string) { super(message); this.status = status; this.code = code; } }
@@ -129,7 +129,7 @@ export async function buildApp(cfg: Config, db: Db, opts: { logger?: boolean; ra
       return user(r, async q => { await q('select ensure_profile($1)', [r.session.name ?? null]); return (await q('select accept_invitation($1) id', [hash(token)]))[0]; }); });
     await contentRoutes(s, db, cfg, opts.env ?? process.env, opts.afterPostNow);
     await designRoutes(s, db, opts.env ?? process.env);
-    await tasteRoutes(s, db); await planRoutes(s, db); await sampleRoutes(s, db);
+    await tasteRoutes(s, db); await planRoutes(s, db); await weekRoutes(s, db, cfg, opts.env ?? process.env); await sampleRoutes(s, db);
     await aiRoutes(s, db, opts.ai !== undefined ? opts.ai : providerFromEnv(opts.env ?? process.env, opts.fetchImpl), opts.rateLimit ? Math.max(10, opts.rateLimit) : 10);
     await mediaRoutes(s, cfg, db, opts.env ?? process.env);
     await adminRoutes(s, cfg, db, auth, opts.rateLimit);

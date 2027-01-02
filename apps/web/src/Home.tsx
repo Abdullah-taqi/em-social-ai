@@ -10,7 +10,7 @@ export function Home({ id }: { id: string }) {
   if (held) card = { title: t.held, line: b.status_reason ?? '', tone: 'warn' };
   else if (next >= 0 && !b.waiting) card = { title: t.setupTitle(done + 1, steps.length), line: t.stepNames[next], to: steps[next].to, button: t.stepButtons[next], tone: 'brand' };
   else if (b.waiting > 0) card = { title: `${b.waiting} ${b.waiting === 1 ? t.waitingOne : t.waitingMany}`, line: paused ? t.pausedLine : t.waitingLine, to: `/b/${id}/content`, button: t.lookAt, tone: 'brand' };
-  else card = { title: t.clear, line: t.clearLine, to: `/b/${id}/content/new`, button: w.nav.newPost, tone: 'good' };
+  else card = { title: t.clear, line: t.clearLine, to: `/b/${id}/content/week`, button: w.week.make, tone: 'good' };
   const tone = { brand: 'hero', warn: 'bg-warn-soft text-warn', good: 'bg-good-soft text-good' }[card.tone];
   return <>
     <section className={'rise relative overflow-hidden rounded-[1.75rem] border p-6 sm:p-10 ' + (card.tone === 'brand' ? 'border-transparent ' : 'border-line ') + tone}>
